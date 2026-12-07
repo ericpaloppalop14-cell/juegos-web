@@ -1,0 +1,10 @@
+/* app-update-txt.js · textos del aviso de actualización (AppUpdateKit) en los 10 idiomas del catálogo de Eric.
+   El juego usa el idioma de PLAY_EXTRAS.lang (todos estos juegos están en español); si algún día se añaden idiomas, ya están. */
+(function () {
+  var D = { "es": { "updTitle": "Hay una nueva actualización del juego, ¿quieres actualizar ahora?", "updYes": "Actualizar", "updNo": "Ahora no", "updWait": "Descargando…" }, "en": { "updTitle": "There is a new game update, do you want to update now?", "updYes": "Update", "updNo": "Not now", "updWait": "Downloading…" }, "pt-BR": { "updTitle": "Há uma nova atualização do jogo, quer atualizar agora?", "updYes": "Atualizar", "updNo": "Agora não", "updWait": "Baixando…" }, "fr": { "updTitle": "Il y a une nouvelle mise à jour du jeu, tu veux la faire maintenant ?", "updYes": "Mettre à jour", "updNo": "Pas maintenant", "updWait": "Téléchargement…" }, "de": { "updTitle": "Es gibt ein neues Spiel-Update – möchtest du jetzt aktualisieren?", "updYes": "Aktualisieren", "updNo": "Jetzt nicht", "updWait": "Lädt herunter…" }, "it": { "updTitle": "C'è un nuovo aggiornamento del gioco, vuoi aggiornare adesso?", "updYes": "Aggiorna", "updNo": "Non ora", "updWait": "Download in corso…" }, "ja": { "updTitle": "ゲームの新しいアップデートがあります。今すぐアップデートしますか？", "updYes": "アップデート", "updNo": "今はしない", "updWait": "ダウンロード中…" }, "ko": { "updTitle": "게임에 새 업데이트가 있어요. 지금 업데이트할까요?", "updYes": "업데이트", "updNo": "나중에", "updWait": "다운로드 중…" }, "zh-Hans": { "updTitle": "游戏有新的更新，现在要更新吗？", "updYes": "更新", "updNo": "暂时不要", "updWait": "下载中…" }, "zh-Hant": { "updTitle": "遊戲有新的更新，現在要更新嗎？", "updYes": "更新", "updNo": "暫時不要", "updWait": "下載中…" } };
+  window.AppUpdateTxt = { D: D, t: function (k, lang) {
+    var l = String(lang || (window.PLAY_EXTRAS && PLAY_EXTRAS.lang) || navigator.language || "es"), o;
+    o = D[l] || D[l.slice(0, 2)] || (l.indexOf("zh") === 0 ? D[/Hant|TW|HK/.test(l) ? "zh-Hant" : "zh-Hans"] : null) || (l.indexOf("pt") === 0 ? D["pt-BR"] : null) || D.es;
+    return o[k];
+  } };
+})();

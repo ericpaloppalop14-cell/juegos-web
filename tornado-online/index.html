@@ -1,0 +1,206 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="theme-color" content="#4db8ff">
+<title>TORNADO LIMPIEZA</title>
+<meta property="og:title" content="TORNADO LIMPIEZA"><meta property="og:site_name" content="TORNADO LIMPIEZA">
+<meta name="description" content="La abuela torbellino de Mueblópolis: ¡a limpiar!">
+<link rel="manifest" href="manifest.json"><link rel="icon" href="icon-192.png"><link rel="apple-touch-icon" href="icon-192.png">
+<link rel="preload" href="fredoka.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="style.css?v=21">
+<link rel="stylesheet" href="online.css?v=1">
+</head>
+<body>
+<div id="app">
+  <canvas id="c"></canvas>
+
+  <div id="hud">
+    <div id="topbar">
+      <div class="pill" id="pCoins"><i class="coin"></i><b id="hCoins">0</b></div>
+      <div id="timer"><b id="hTime">1:10</b></div>
+      <button id="bPause" class="iconbtn" aria-label="Pausa"><i></i><i></i></button>
+    </div>
+    <div id="lvl"><div class="lvlrow"><span id="hLvl">Nivel 1</span><span id="hScore">0</span></div><div class="bar"><i id="hLvlBar"></i></div><div class="bar pbar" id="pulseRow" style="display:none"><i id="hPulse"></i></div></div>
+    <div id="clean"><div class="cl1"><i class="bubble-ic"></i><b id="hCleanPct">0%</b></div><div class="bar"><i id="hCleanBar"></i></div><span id="hCleanLeft">limpio</span></div>
+    <div id="combo"><b id="hComboN">x2</b><span>¡COMBO!</span><div class="bar"><i id="hComboBar"></i></div></div>
+    <canvas id="mini" width="132" height="132"></canvas>
+    <div id="onBoard"></div>
+    <div id="ntags"></div>
+    <div id="dBanner"></div>
+    <div id="alcInd"><span>¡Alcalde!</span></div>
+    <div id="leftInd"><span>¡Aquí!</span></div>
+    <div id="hint"></div>
+    <div id="bubbles"><div class="bubble dona" id="bDona"></div><div class="bubble alc" id="bAlc"></div></div>
+    <div id="pops"></div>
+    <div id="toast"></div>
+  </div>
+  <div id="joy"><i id="joyBase"></i><i id="joyKnob"></i></div>
+  <div id="flash"></div>
+
+  <div id="tbubs"></div><div id="tpops"></div>
+  <div id="screens">
+    <section id="sTitle" class="screen">
+      <div class="logo"><div class="l1">TORNADO</div><div class="l2">LIMPIEZA</div><div class="sub">¡Traga todo el desorden de la ciudad!</div></div>
+      <div class="statline"><span><i class="coin"></i> <b id="tCoins">0</b></span><span>Récord <b id="tBest">0</b></span></div>
+      <div class="menu">
+        <div id="tNote">Tu partida anterior se ha traspasado: las mejoras ahora son de Doña Remolina y las monedas se han ajustado.</div>
+        <div class="wmap" id="wmap"><div class="wmtop"><div class="wmhint"><i>🔓</i><span>Limpia una ciudad para abrir la siguiente</span></div><div class="wmtabs" id="wmTabs"></div></div><div class="wmgrid" id="wmGrid"></div></div>
+        <div class="placepick"><button class="arrow" id="bPPrev" aria-label="Lugar anterior">‹</button><div class="pinfo"><span id="pNum">Lugar 1 de 6</span><b id="pName">Mueblópolis</b><small id="pSub"></small><div class="bar"><i id="pFill"></i></div><em id="pPct"></em></div><button class="arrow" id="bPNext" aria-label="Lugar siguiente">›</button></div>
+        <button class="btn big online" id="bOnline"><span>🌐 JUGAR ONLINE</span><small>Salas públicas y con amigos · hasta 6</small></button>
+        <button class="btn big go" id="bPlay">¡A LIMPIAR!</button>
+        <div class="row"><button class="btn chars" id="bChars"><span class="cl">Personajes</span><small id="tChar">Doña Remolina</small></button><button class="btn mid shop" id="bShop">Mejoras</button><button class="btn mid help" id="bHelp">Ayuda</button></div>
+      </div>
+      <div class="snd"><button class="iconbtn sm" id="bSfx" aria-label="Sonidos">♪</button><button class="iconbtn sm" id="bMus" aria-label="Música">♫</button></div>
+    </section>
+
+    <section id="sHelp" class="screen card-screen hidden">
+      <div class="card">
+        <h2>Cómo se juega</h2>
+        <ol class="steps">
+          <li><i class="n n1">1</i><div><b>Arrastra el dedo</b> para mover el torbellino. Se mueve hacia donde arrastres.</div></li>
+          <li><i class="n n2">2</i><div><b>Traga lo pequeño primero</b>: calcetines, tazas, cojines… ¡y crecerás!</div></li>
+          <li><i class="n n3">3</i><div>Con cada nivel te cabe algo más grande: sillas, camas, <b>armarios-rascacielos</b>.</div></li>
+          <li><i class="n n4">4</i><div>Mueblópolis está llena de <b>locos</b>: sofás que huyen, tostadoras que disparan tostadas, lavadoras bailonas… ¡y una <b>Nevera Gruñona</b> jefa!</div></li>
+          <li><i class="n n5">5</i><div>Cuidado con el <b>Alcalde Paraguas</b>: si te pilla pequeña, te multa. ¡Cuando seas grande, trágatelo!</div></li>
+          <li><i class="n n6">6</i><div>¡El objetivo es <b>limpiarlo TODO</b>! Mira el <b>% limpio</b> y el mapa: lo oscuro aún está sucio. Si se acaba el tiempo, <b>no pierdes lo limpiado</b>: sigues en otra ronda. Al llegar al 100%, ¡<b>viajas a un lugar nuevo</b>!</div></li>
+          <li><i class="n n6">7</i><div>Las monedas cuestan de ganar: gástalas en <b>mejoras propias de cada limpiadora</b> o para desbloquear <b>nuevas limpiadoras</b>. Las 16 <b>especiales 👑</b> se pueden desbloquear con <b>monedas</b> o con el <b>Pack de personajes</b> de la tienda.</div></li>
+        </ol>
+        <button class="btn mid shop" id="bHelpStore" style="font-size:16px;padding:8px 16px;flex:none">🛒 Tienda: quitar anuncios y personajes</button>
+        <button class="btn mid help hidden" id="bPrivacy" style="font-size:16px;padding:8px 16px;flex:none">🔒 Privacidad y anuncios</button>
+        <button class="btn mid go" id="bHelpOk">¡Entendido!</button>
+      </div>
+    </section>
+
+    <section id="sChars" class="screen hidden">
+      <div class="chtop"><button class="btn mid quit" id="bCBack">‹ Volver</button><button class="btn mid shop" id="bCStore">🛒 Tienda</button><div class="wallet"><i class="coin"></i> <b id="cCoins">0</b></div></div>
+      <div class="chups" id="chUps">
+        <div class="cuhead"><b id="cuTitle">Mejoras</b><div class="perk"><b>Superpoder</b><span id="cPerk"></span></div><small id="cuLock"></small></div>
+        <div class="ups" id="cuList"></div>
+      </div>
+      <div class="chsheet">
+        <div class="chnav"><button class="arrow" id="bCPrev" aria-label="Anterior">‹</button><div class="chtitle"><div class="chnum" id="cNum">1 / 6</div><h2 id="cName">Doña Remolina</h2><div class="chsub" id="cSub"></div></div><button class="arrow" id="bCNext" aria-label="Siguiente">›</button></div>
+        <div class="chstats" id="cStats"></div>
+        <div class="dots" id="cDots"></div>
+        <div class="dpg" id="cPg"></div>
+        <div class="chbuy">
+          <button class="btn big go" id="bCPick">¡A LIMPIAR!</button>
+          <button class="btn mid premium hidden" id="bCPack">👑 PACK · 2,99 €</button>
+        </div>
+      </div>
+    </section>
+
+    <section id="sCount" class="screen hidden"><div id="countN">3</div></section>
+
+    <section id="sOnLobby" class="screen card-screen hidden">
+      <div class="card onl-card">
+        <div class="olcol">
+          <h2 id="olTitle">Sala</h2>
+          <div id="olCodeRow"><span>Código</span><b id="olCode">-----</b></div>
+          <button class="btn big online" id="olShare"><span>📤 COMPARTIR</span><small>Manda el enlace a tus amigos</small></button>
+          <div id="olInfo"></div>
+          <div id="olSlots"></div>
+          <button class="btn big go" id="olStart">¡EMPEZAR!</button>
+          <label id="olBotsRow"><input type="checkbox" id="olBots" checked> Rellenar con bots hasta 6</label>
+          <button class="btn mid shop" id="olTeamPub">🌍 Jugar en pública con mis amigos</button>
+        </div>
+        <div class="olcol">
+          <div class="ochat-host"></div>
+          <button class="btn mid quit" id="olLeave">Salir</button>
+        </div>
+      </div>
+    </section>
+
+    <section id="sOnPodium" class="screen card-screen hidden">
+      <div class="card onl-card">
+        <div class="olcol">
+          <h2>🏆 Podio</h2>
+          <div id="opPos"></div>
+          <div id="opPod"></div>
+          <div id="opList"></div>
+          <div id="opTeam"></div>
+        </div>
+        <div class="olcol">
+          <button class="btn big go" id="opAgain">🔄 OTRA PARTIDA</button>
+          <button class="btn mid online" id="opRoom">↩️ Volver a la sala</button>
+          <button class="btn mid online" id="opFriends">👥 Volver con mis amigos</button>
+          <div class="ochat-host"></div>
+          <button class="btn mid quit" id="opMenu">Menú</button>
+        </div>
+      </div>
+    </section>
+
+    <section id="sPause" class="screen card-screen hidden">
+      <div class="card small"><h2>Pausa</h2><p id="pWho"></p>
+        <button class="btn mid go" id="bResume">Seguir</button>
+        <div class="row"><button class="btn mid shop" id="bPSfx">Sonidos</button><button class="btn mid shop" id="bPMus">Música</button></div>
+        <button class="btn mid quit" id="bQuit">Salir al menú</button>
+      </div>
+    </section>
+
+    <section id="sResults" class="screen card-screen hidden">
+      <div class="card">
+        <div class="rtitle" id="rTitle">¡Ronda terminada!</div>
+        <div class="stars" id="rStars"></div>
+        <div class="rrank" id="rRank"></div>
+        <div class="rplace"><span id="rPlace">Mueblópolis</span><div class="bar big"><i id="rCleanBar"></i></div><div id="rCleanTxt"></div></div>
+        <div class="rscore"><span id="rScore">0</span><small>puntos</small><em id="rRecord">¡NUEVO RÉCORD!</em></div>
+        <div class="grid" id="rGrid"></div>
+        <div class="rcoins"><i class="coin"></i> <b id="rCoins">+0</b> monedas <span id="rBonus"></span></div>
+        <div class="row"><button class="btn mid shop" id="bRShop">Mejoras</button><button class="btn mid go" id="bRAgain">Otra ronda</button></div>
+        <button class="linkbtn" id="bRMenu">Menú</button>
+      </div>
+    </section>
+
+    <section id="sShop" class="screen card-screen hidden">
+      <div class="card wide">
+        <h2>Mejoras</h2>
+        <div class="wallet"><i class="coin"></i> <b id="sCoins">0</b></div>
+        <div class="shopchar"><button class="arrow" id="bShPrev" aria-label="Anterior">‹</button><div class="shinfo"><i id="shDot"></i><b id="shName">Doña Remolina</b><small id="shPerk"></small><em id="shNum"></em></div><button class="arrow" id="bShNext" aria-label="Siguiente">›</button></div>
+        <div class="ups" id="upsList"></div>
+        <div class="row"><button class="btn mid quit" id="bSBack">Volver</button><button class="btn mid go" id="bSGo">¡A limpiar!</button></div>
+      </div>
+    </section>
+  <section id="sTravel" class="screen hidden"><div class="travel"><div class="trnum" id="trNum">Lugar 2 de 6</div><div class="trin">Viajando a…</div><h1 id="trName">Puerto Pastelero</h1><p id="trSub"></p><div class="lbar"><i id="trFill"></i></div></div></section>
+    <section id="sPlaceDone" class="screen card-screen hidden">
+      <div class="card">
+        <div class="pdburst">★ ★ ★</div><div class="rtitle" id="pdTitle">¡Lugar limpio!</div><h2 id="pdName">Mueblópolis</h2>
+        <div class="grid" id="pdGrid"></div>
+        <div class="rcoins" id="pdCoins"></div>
+        <div class="nextplace" id="pdNext"></div>
+        <button class="btn big go" id="bPdGo" data-next="1">¡Viajar!</button>
+        <div class="row"><button class="btn mid shop" id="bPdShop">Mejoras</button><button class="btn mid quit" id="bPdMenu">Menú</button></div>
+      </div>
+    </section>
+  </div>
+  <div id="rotate">Gira el móvil en vertical para jugar mejor</div>
+  <div id="loading"><div class="logo small"><div class="l1">TORNADO</div><div class="l2">LIMPIEZA</div></div><div class="lbar"><i id="lbarFill"></i></div><div class="ltxt" id="loadTxt">Preparando Mueblópolis…</div></div>
+</div>
+<div id="onChoose" class="hidden"><div class="card occard">
+  <h2>🌐 Modo online</h2>
+  <div id="ocState" class="ocst"></div>
+  <label class="ocname">Tu nombre <input id="ocName" maxlength="14" autocomplete="off"></label>
+  <button class="btn big online" id="ocPub"><span>🌍 SALA PÚBLICA</span><small>Juega ya contra gente de todo el mundo</small></button>
+  <button class="btn big go" id="ocPriv"><span>👥 CREAR SALA PRIVADA</span><small>Solo con tus amigos · código y enlace</small></button>
+  <div class="ocjoin"><input id="ocCode" maxlength="8" placeholder="CÓDIGO" autocomplete="off" autocapitalize="characters"><button class="btn mid shop" id="ocJoin">Unirme</button></div>
+  <p id="ocMsg"></p>
+  <button class="btn mid shop hidden" id="ocBots">🤖 Partida contra 5 bots</button>
+  <button class="btn mid quit" id="ocX">Cancelar</button>
+</div></div>
+<script>window.ROOM_INVITE = { game: 'tornado', name: 'TORNADO LIMPIEZA', pkg: 'com.ericsoul.tornadolimpieza', lang: 'es' };</script>
+<script src="js/online-config.js?v=1"></script>
+<script src="js/online-cf.js?v=1"></script>
+<script src="js/invite.js?v=1"></script>
+<script src="js/online-tornado.js?v=1"></script>
+<script type="importmap">{ "imports": { "three": "./lib/three.module.min.js" } }</script>
+<script src="app-update-txt.js?v=1"></script>
+<script src="app-update.js?v=1"></script>
+<script src="px/iap-config.js?v=2"></script>
+<script src="px/shop.js?v=2"></script>
+<script src="px/ads-config.js?v=2"></script>
+<script src="px/ads.js?v=2"></script>
+<script src="px/ads-game.js?v=1"></script>
+<script type="module" src="js/game.js?v=21"></script>
+</body>
+</html>

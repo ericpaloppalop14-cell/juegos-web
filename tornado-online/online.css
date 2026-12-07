@@ -1,0 +1,94 @@
+/* TORNADO LIMPIEZA · online (v1.0.6) */
+.btn.online{background:linear-gradient(#5ed2ff,#2a8cf0 60%,#1f6fe0);box-shadow:0 7px 0 #1350a8,0 14px 24px rgba(0,40,120,.35);display:flex;flex-direction:column;align-items:center;line-height:1.05}
+.btn.big.online{animation:bigb 1.3s ease-in-out infinite}
+.btn.online small{display:block;font-size:13px;font-weight:600;opacity:.95;margin-top:2px;text-shadow:0 2px 0 rgba(0,0,0,.2)}
+.btn.mid.online{flex:none;width:100%}
+#sTitle #bOnline{padding:9px 20px;font-size:min(8vw,32px)}
+#sTitle #bPlay{padding:9px 24px;font-size:min(7vw,28px);animation:none}
+body.onl-pub #bPause{display:none}
+/* etiquetas con el nombre de los otros jugadores */
+#ntags{position:absolute;inset:0;pointer-events:none;overflow:hidden}
+.ntag{position:absolute;left:0;top:0;font-weight:700;font-size:13px;color:#fff;background:var(--c,#ff4fa3);border:2px solid #fff;border-radius:12px;padding:1px 8px;white-space:nowrap;max-width:130px;overflow:hidden;text-overflow:ellipsis;box-shadow:0 2px 0 rgba(0,0,0,.2);text-shadow:0 1px 0 rgba(0,0,0,.3);will-change:transform}
+/* marcador en vivo */
+#onBoard{display:none;position:absolute;right:calc(env(safe-area-inset-right) + 10px);top:calc(env(safe-area-inset-top) + 164px);width:142px;background:rgba(255,255,255,.82);border:3px solid #fff;border-radius:14px;padding:4px 6px 5px;box-shadow:0 4px 0 rgba(120,60,160,.25);font-size:12px;pointer-events:none}
+#onBoard.on{display:block}
+#onBoard .obt{display:block;text-align:center;font-size:12px;color:var(--pink)}
+.obr{display:flex;align-items:center;gap:4px;line-height:1.35}
+.obr i{flex:none;width:16px;height:16px;border-radius:50%;color:#fff;font-style:normal;font-weight:700;font-size:10px;display:flex;align-items:center;justify-content:center;text-shadow:0 1px 0 rgba(0,0,0,.3)}
+.obr span{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.obr em{font-style:normal;font-weight:700}
+.obr.me{background:#fff3b0;border-radius:8px}
+.obr.gone{opacity:.45}
+/* elección */
+#onChoose{position:fixed;inset:0;z-index:50;display:flex;align-items:center;justify-content:center;background:rgba(40,16,60,.6);padding:calc(env(safe-area-inset-top) + 8px) 12px calc(env(safe-area-inset-bottom) + 8px);pointer-events:auto}
+#onChoose.hidden{display:none}
+.occard{gap:10px;display:flex;flex-direction:column;align-items:stretch}
+.ocst{font-size:14px;font-weight:600;color:#7a5a9a}.ocst.ok{color:#1d8a3a}.ocst.ko{color:#d0344a}
+.ocname{display:flex;align-items:center;gap:8px;font-weight:700;font-size:16px;justify-content:center}
+.ocname input,.ocjoin input{font-family:inherit;font-size:18px;font-weight:700;border:3px solid #e6d4f5;border-radius:14px;padding:7px 10px;color:var(--ink);width:10em;min-width:0;text-align:center}
+.ocjoin{display:flex;gap:8px}.ocjoin input{flex:1;letter-spacing:3px;text-transform:uppercase}
+.ocjoin .btn{flex:none}
+#ocMsg{margin:0;font-size:14px;color:#7a5a9a;min-height:0}
+#onChoose .btn.big{font-size:min(7vw,26px);padding:10px 16px;animation:none}
+/* sala y podio */
+.onl-card{width:min(94vw,440px);display:flex;flex-direction:column;gap:10px;max-height:100%}
+.olcol{display:flex;flex-direction:column;gap:9px;min-width:0}
+.onl-card .btn.big{font-size:min(7vw,28px);padding:10px 16px;animation:none}
+#olCodeRow{display:flex;align-items:center;justify-content:center;gap:10px;font-weight:700}
+#olCode{font-size:32px;letter-spacing:5px;color:#2a8cf0;background:#eaf6ff;border:3px dashed #9fd2ff;border-radius:14px;padding:0 12px}
+#olInfo{font-weight:600;font-size:16px}#olInfo small{display:block;font-size:13px;opacity:.8}
+#olSlots{display:grid;grid-template-columns:1fr 1fr;gap:6px}
+.osl{display:flex;flex-direction:column;align-items:center;background:#f6ecff;border:3px solid #ead8fb;border-radius:14px;padding:4px 4px 5px;min-width:0}
+.osl i{font-style:normal;font-size:18px;line-height:1}.osl b{font-size:14px;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.osl small{font-size:11px;opacity:.8}
+.osl.me{background:#fff3b0;border-color:#ffd23f}.osl.empty{opacity:.6}
+#olBotsRow{font-size:14px;font-weight:600;display:flex;align-items:center;justify-content:center;gap:6px}
+#olBotsRow input{width:20px;height:20px}
+/* chat (lista con desplazamiento arriba/abajo, como WhatsApp) */
+.ochat{display:flex;flex-direction:column;gap:6px;background:#f3f9ff;border:3px solid #d8ecff;border-radius:16px;padding:6px}
+.chl{height:132px;overflow-y:auto;overscroll-behavior:contain;-webkit-overflow-scrolling:touch;touch-action:pan-y;display:flex;flex-direction:column;gap:4px;text-align:left;padding:2px}
+.chl p{margin:0;background:#fff;border-radius:12px 12px 12px 4px;padding:4px 9px;font-size:14px;max-width:86%;align-self:flex-start;word-wrap:break-word;box-shadow:0 1px 0 rgba(0,0,0,.08)}
+.chl p b{display:block;font-size:11px;color:#2a8cf0}
+.chl p.me{align-self:flex-end;background:#dcf8c6;border-radius:12px 12px 4px 12px}.chl p.me b{color:#1d8a3a}
+.chl p.sys{align-self:center;background:transparent;box-shadow:none;font-size:12px;color:#7a5a9a;text-align:center}
+.chq{display:flex;gap:5px;overflow-x:auto;touch-action:pan-x;scrollbar-width:none;padding-bottom:1px}
+.chq button{flex:none;font-family:inherit;font-size:13px;font-weight:600;border:2px solid #cfe6ff;background:#fff;border-radius:14px;padding:3px 9px;color:var(--ink)}
+.chin{display:flex;gap:6px}.chin input{flex:1;min-width:0;font-family:inherit;font-size:15px;border:2px solid #cfe6ff;border-radius:14px;padding:6px 10px}
+.chin button{flex:none;font-size:18px;border:0;border-radius:14px;background:#2fbf4a;color:#fff;padding:0 14px;font-weight:700}
+/* podio */
+#opPos{font-size:18px;font-weight:700}
+#opPod{display:flex;align-items:flex-end;justify-content:center;gap:6px}
+.opc{flex:1;max-width:120px;display:flex;flex-direction:column;align-items:center;min-width:0}
+.opn{display:flex;flex-direction:column;align-items:center;line-height:1.1;min-width:0;max-width:100%}
+.opn .opm{font-size:28px}.opn b{font-size:14px;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.opn small{font-size:11px;opacity:.8}.opn em{font-style:normal;font-weight:700;color:var(--pink)}
+.opb{width:100%;background:linear-gradient(var(--c),#fff 220%);border:3px solid #fff;border-radius:12px 12px 4px 4px;color:#fff;font-weight:700;font-size:26px;display:flex;align-items:flex-start;justify-content:center;padding-top:2px;text-shadow:0 2px 0 rgba(0,0,0,.25);box-shadow:0 4px 0 rgba(120,60,160,.25);animation:opup .6s ease-out both}
+.opc.me .opn b{color:#e08a00}
+@keyframes opup{from{transform:scaleY(.1);transform-origin:bottom}to{transform:scaleY(1);transform-origin:bottom}}
+#opList{display:flex;flex-direction:column;gap:3px}
+.opr{display:flex;align-items:center;gap:6px;background:#f6ecff;border-radius:10px;padding:3px 8px;font-size:14px}
+.opr i{flex:none;width:20px;height:20px;border-radius:50%;color:#fff;font-style:normal;font-weight:700;font-size:12px;display:flex;align-items:center;justify-content:center}
+.opr span{flex:1;min-width:0;text-align:left;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.opr small{font-size:11px;opacity:.75}.opr em{font-style:normal;font-weight:700}
+.opr.me{background:#fff3b0}
+#opTeam{font-size:14px;font-weight:600;background:#eaffef;border-radius:10px;padding:4px}
+#pWho{margin:4px 0 0;font-size:14px;font-weight:600;color:#7a5a9a}#pWho:empty{display:none}
+/* horizontal: dos columnas para que todo quepa sin tapar nada */
+@media (orientation:landscape) and (max-height:600px){
+  .onl-card{flex-direction:row;width:min(96vw,820px);align-items:flex-start;padding:12px 14px}
+  .olcol{flex:1}
+  .chl{height:min(34vh,150px)}
+  #olCode{font-size:24px}
+  .onl-card .btn.big{font-size:22px;padding:7px 12px}
+  .onl-card h2{font-size:22px}
+  #olSlots{grid-template-columns:1fr 1fr 1fr}
+  .occard{width:min(92vw,560px);display:grid;grid-template-columns:1fr 1fr;gap:8px}
+  .occard h2,.occard .ocst,.occard .ocname,.occard #ocMsg{grid-column:span 2}
+  #onChoose .btn.big{font-size:20px;padding:7px 10px}
+  #onBoard{top:calc(env(safe-area-inset-top) + 130px);width:132px}
+}
+.onl-card .btn,#onChoose .btn{box-sizing:border-box;max-width:100%}
+.onl-card .btn.big,#onChoose .btn.big{width:100%}
+.onl-card{box-sizing:border-box;overflow-y:auto;overscroll-behavior:contain}
+.olcol,.ochat,.chq,.chin,.chl{min-width:0;max-width:100%;box-sizing:border-box}
+.osl small{white-space:nowrap;max-width:100%;overflow:hidden;text-overflow:ellipsis}
+@media (orientation:portrait) and (max-height:760px){.chl{height:100px}.onl-card{gap:7px}.onl-card .btn.big{padding:8px 14px}}
+/* v1.0.6: mayúsculas con letras separadas para que la «I» no se pegue a la «R» (se leía «PRVADA») */
+#onChoose .btn.big>span,.onl-card .btn.big>span{letter-spacing:.09em;word-spacing:.05em;font-kerning:none}
