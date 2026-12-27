@@ -4,6 +4,9 @@ import * as THREE from 'three';
 import { initCharEnv } from '../reused/tornado/charpack.js';
 import { Audio as GameAudio } from '../reused/racers/audio.js';
 import { buildArena } from './arena.js';
+import { buildFeriaArena } from './arena-feria.js';
+import { buildEstadioArena } from './arena-estadio.js';
+import { getTheme } from './themes.js';
 import { DancerManager } from './dancers.js';
 import { LiveAdapter } from './live-adapter.js';
 import { RoomEnvironment } from '../lib/addons/environments/RoomEnvironment.js';
@@ -15,6 +18,19 @@ import { OutputPass } from '../lib/addons/postprocessing/OutputPass.js';
 const params = new URLSearchParams(location.search);
 const SIM_ENABLED = params.get('sim') !== '0';
 const WS_URL = params.get('ws') || (!SIM_ENABLED ? 'ws://localhost:8765' : '');
+const LITE_MODE = params.get('lite') === '1';
+const THEME = getTheme(window.__THEME || params.get('theme') || 'default');
+const GIFTS_URL = new URL('../gifts.json', import.meta.url).href;
+
+document.title = THEME.title;
+if (THEME.bodyClass) document.body.classList.add(THEME.bodyClass);
+if (LITE_MODE) document.body.classList.add('lite-mode');
+const hostNameEl = document.querySelector('.tt-host-name');
+const hostAvEl = document.querySelector('.tt-host-av');
+const ctaBarEl = document.getElementById('cta-bar');
+if (hostNameEl) hostNameEl.textContent = THEME.hostName;
+if (hostAvEl) hostAvEl.textContent = THEME.hostAvatar;
+if (ctaBarEl) ctaBarEl.textContent = THEME.ctaText;
 
 // Iconos vectoriales estilo regalos oficiales de TikTok LIVE
 const GIFT_SVGS = {
@@ -107,7 +123,7 @@ if (!SIM_ENABLED) {
 // Carga gifts.json
 let cfg = { roundSeconds: 150, maxDancers: 60, actions: [] };
 try {
-  const res = await fetch('./gifts.json', { cache: 'no-store' });
+  const res = await fetch(GIFTS_URL, { cache: 'no-store' });
   cfg = await res.json();
 } catch (e) {
   console.error('Error cargando gifts.json:', e);
@@ -240,11 +256,11 @@ function spawnLikeHearts(n = 3) {
 }
 
 // ---- Escena Three.js (9:16 vertical) ----
-const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
-renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+const renderer = new THREE.WebGLRenderer({ antialias: !LITE_MODE, powerPreference: 'high-performance' });
+renderer.setPixelRatio(LITE_MODE ? 1 : Math.min(window.devicePixelRatio || 1, 2));
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
 renderer.toneMappingExposure = 0.96;
-renderer.shadowMap.enabled = true;
+renderer.shadowMap.enabled = !LITE_MODE;
 renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 renderer.outputColorSpace = THREE.SRGBColorSpace;
 canvasWrap.appendChild(renderer.domElement);
@@ -261,8 +277,8 @@ initCharEnv(renderer);
 const hemi = new THREE.HemisphereLight('#c4b4ff', '#2c1460', 0.95);
 scene.add(hemi);
 const keyLight = new THREE.DirectionalLight('#fff5e8', 1.7);
-keyLight.castShadow = true;
-keyLight.shadow.mapSize.set(1536, 1536);
+keyLight.castShadow = !LITE_MODE;
+keyLight.shadow.mapSize.set(LITE_MODE ? 512 : 1536, LITE_MODE ? 512 : 1536);
 keyLight.shadow.camera.left = -20; keyLight.shadow.camera.right = 20;
 keyLight.shadow.camera.top = 22; keyLight.shadow.camera.bottom = -22;
 keyLight.shadow.camera.near = 2; keyLight.shadow.camera.far = 70;
@@ -276,8 +292,9 @@ scene.add(rimCyan);
 const rimPink = new THREE.PointLight('#ff8fe0', 28, 45, 1.4);
 rimPink.position.set(14, 10, -8);
 scene.add(rimPink);
-const centerGlow = new THREE.PointLight('#ffd23f', 16, 30, 1.5);
+const centerGlow = new THREE.PointLight('#ffd23f', LITE_MODE ? 0 : 16, 30, 1.5);
 centerGlow.position.set(0, 6, 2);
+centerGlow.visible = !LITE_MODE;
 scene.add(centerGlow);
 
 const camera = new THREE.PerspectiveCamera(54, 9 / 16, 0.2, 240);
@@ -287,12 +304,7 @@ let tornadoWas = false;
 const widePos = new THREE.Vector3(), wideLook = new THREE.Vector3(), camLook = new THREE.Vector3();
 
 // ---- Ambientes de luz por ronda ----
-const MOODS = [
-  { name: 'Neón Galaxia', hemiTop: new THREE.Color('#c4b4ff'), hemiBot: new THREE.Color('#2c1460'), rimA: new THREE.Color('#7ff5ff'), rimB: new THREE.Color('#ff8fe0'), center: new THREE.Color('#ffd23f'), fog: new THREE.Color('#1a0c3d') },
-  { name: 'Fuego Latino', hemiTop: new THREE.Color('#ffd0a8'), hemiBot: new THREE.Color('#4a1228'), rimA: new THREE.Color('#ff9b42'), rimB: new THREE.Color('#ff4fa3'), center: new THREE.Color('#ffe066'), fog: new THREE.Color('#2a0b24') },
-  { name: 'Cyber Cyan',   hemiTop: new THREE.Color('#a8f4ff'), hemiBot: new THREE.Color('#0c2248'), rimA: new THREE.Color('#3fe0b0'), rimB: new THREE.Color('#7ff5ff'), center: new THREE.Color('#c57aff'), fog: new THREE.Color('#0b1938') },
-  { name: 'Oro VIP',      hemiTop: new THREE.Color('#fff0c2'), hemiBot: new THREE.Color('#3a2010'), rimA: new THREE.Color('#ffd23f'), rimB: new THREE.Color('#ff8fe0'), center: new THREE.Color('#ffffff'), fog: new THREE.Color('#26152c') }
-];
+const MOODS = THEME.moods;
 let moodIdx = 0;
 function setMood(idx, announce = false) {
   moodIdx = ((idx % MOODS.length) + MOODS.length) % MOODS.length;
@@ -355,20 +367,31 @@ composer.addPass(new RenderPass(scene, camera));
 const bloomPass = new UnrealBloomPass(new THREE.Vector2(270, 480), 0.28, 0.42, 0.92);
 composer.addPass(bloomPass);
 composer.addPass(new OutputPass());
-const BLOOM = params.get('bloom') !== '0';
+let useBloom = !LITE_MODE && params.get('bloom') !== '0';
+let qualityLevel = LITE_MODE ? 2 : 0;
+let fpsCap = LITE_MODE ? 30 : 60;
 
 function resize() {
-  const w = canvasWrap.clientWidth || 540;
-  const h = canvasWrap.clientHeight || 960;
-  camera.aspect = w / h;
+  const cw = canvasWrap.clientWidth || 540;
+  const ch = canvasWrap.clientHeight || 960;
+  let w = cw, h = ch;
+  if (LITE_MODE || qualityLevel >= 2) {
+    const scale = Math.min(1, 720 / cw, 1280 / ch);
+    w = Math.max(360, Math.round(cw * scale));
+    h = Math.max(640, Math.round(ch * scale));
+  }
+  camera.aspect = cw / ch;
   camera.updateProjectionMatrix();
   renderer.setSize(w, h, false);
-  composer.setSize(w, h);
+  if (useBloom) composer.setSize(w, h);
 }
 window.addEventListener('resize', resize);
 resize();
 
-const arena = buildArena(scene);
+const arenaOpts = { lite: LITE_MODE };
+const arena = THEME.id === 'feria'
+  ? buildFeriaArena(scene, arenaOpts)
+  : (THEME.id === 'estadio' ? buildEstadioArena(scene, arenaOpts) : buildArena(scene, arenaOpts));
 const dancers = new DancerManager({
   scene,
   camera,
@@ -376,8 +399,29 @@ const dancers = new DancerManager({
   tagsContainer: tagsLayer,
   maxDancers: cfg.maxDancers || 60,
   onCountChange(n) { countEl.textContent = `🕺 ${n} / ${cfg.maxDancers || 60}`; },
-  onEventBanner: showEventBanner
+  onEventBanner: showEventBanner,
+  theme: THEME,
+  lite: LITE_MODE
 });
+
+function applyQualityLevel(lvl) {
+  if (lvl <= qualityLevel) return;
+  qualityLevel = lvl;
+  if (lvl >= 1) {
+    useBloom = false;
+    renderer.setPixelRatio(1);
+  }
+  if (lvl >= 2) {
+    fpsCap = 30;
+    renderer.shadowMap.enabled = false;
+    keyLight.castShadow = false;
+    centerGlow.visible = false;
+  }
+  dancers.setQualityLevel(lvl);
+  arena.setQualityLevel?.(lvl);
+  resize();
+  console.info('[Perf] Calidad automática nivel', lvl, 'fpsCap:', fpsCap);
+}
 countEl.textContent = `🕺 0 / ${cfg.maxDancers || 60}`;
 
 // ---- Música WebAudio reutilizada de Mochi Racers (Copa Galaxia) ----
@@ -389,7 +433,7 @@ function startAudio() {
     GameAudio.init();
     if (!audioUnlocked) {
       audioUnlocked = true;
-      GameAudio.playSong({ bpm: 126, root: 57, scale: 'dorian' }, 3);
+      GameAudio.playSong({ bpm: THEME.music.bpm, root: THEME.music.root, scale: THEME.music.scale }, THEME.music.seed);
       GameAudio.setIntensity(0.85);
     }
     GameAudio.on = !audioMuted;
@@ -451,6 +495,7 @@ function renderLeaderboard() {
   leaderList.innerHTML = top.map(([u, pts], i) =>
     '<div class="lb-row"><span class="lb-m">' + medals[i] + '</span><span class="lb-u">' + esc(u) + '</span><span class="lb-p">🪙 ' + pts + '</span></div>'
   ).join('');
+  arena.updateScoreboard?.(top, pred ? pred.user : null, formatTime(roundLeft));
 }
 
 renderLeaderboard();
@@ -683,6 +728,8 @@ window.__BAILE__ = {
   triggerMiniEvent(type) { return dancers.startMiniEvent(type); },
   triggerTapTapParty() { addTapTap(TAPTAP_GOAL); },
   toggleSimPanel(open) { simPanel.classList.toggle('open', open); },
+  theme: THEME.id,
+  get quality() { return { lite: LITE_MODE, level: qualityLevel, fpsCap, useBloom, avgFrameMs: Number(avgFrameMs.toFixed(1)), theme: THEME.id }; },
   step(sec) {
     const steps = Math.max(1, Math.round(sec / 0.04));
     for (let i = 0; i < steps; i++) {
@@ -690,19 +737,50 @@ window.__BAILE__ = {
       arena.update(elapsed);
       dancers.update(0.04, elapsed);
     }
-    if (BLOOM) composer.render(); else renderer.render(scene, camera);
+    if (useBloom) composer.render(); else renderer.render(scene, camera);
   }
 };
 
-// ---- Bucle principal 60 FPS ----
+// ---- Bucle principal (60 FPS normal / 30 FPS en ?lite=1 o auto-calidad) ----
 let lastT = performance.now();
+let lastRenderT = lastT;
 let elapsed = 0;
+let avgFrameMs = 16.7;
+let slowAccum = 0;
+let sbLastSec = -1;
 
 function tick(now) {
   requestAnimationFrame(tick);
-  const dt = Math.min(0.05, (now - lastT) / 1000);
+  const rawMs = now - lastRenderT;
+  if (fpsCap <= 30 && rawMs < 32.0) return;
+  lastRenderT = now;
+  const dt = Math.min(0.05, Math.max(0.001, (now - lastT) / 1000));
   lastT = now;
   elapsed += dt;
+
+  // Ajuste automático de calidad si el tiempo de frame es alto
+  avgFrameMs = avgFrameMs * 0.92 + rawMs * 0.08;
+  if (!LITE_MODE && qualityLevel < 2 && elapsed > 4.0) {
+    const threshold = qualityLevel === 0 ? 42 : 48;
+    if (avgFrameMs > threshold) {
+      slowAccum += dt;
+      if (slowAccum >= 3.0) {
+        slowAccum = 0;
+        applyQualityLevel(qualityLevel + 1);
+      }
+    } else {
+      slowAccum = Math.max(0, slowAccum - dt * 0.5);
+    }
+  }
+
+  // Actualiza reloj del marcador del Estadio 1 vez por segundo
+  const curSec = Math.ceil(roundLeft);
+  if (arena.updateScoreboard && curSec !== sbLastSec) {
+    sbLastSec = curSec;
+    const top = [...scores.entries()].sort((a, b) => b[1] - a[1]).slice(0, 3);
+    const pred = predictedSurvivor();
+    arena.updateScoreboard(top, pred ? pred.user : null, tornadoCooldown > 0 ? '¡YA!' : formatTime(roundLeft));
+  }
 
   if (tornadoCooldown > 0) {
     tornadoCooldown -= dt;
@@ -791,22 +869,17 @@ function tick(now) {
   const beat = Math.pow(Math.max(0, Math.sin(elapsed * 2.1 * Math.PI)), 4);
   rimCyan.intensity = 24 + beat * 16;
   rimPink.intensity = 24 + beat * 16;
-  centerGlow.intensity = 14 + beat * 12;
+  if (centerGlow.visible) centerGlow.intensity = 14 + beat * 12;
 
   arena.update(elapsed);
   dancers.update(dt, elapsed);
-  if (BLOOM) composer.render(); else renderer.render(scene, camera);
+  if (useBloom) composer.render(); else renderer.render(scene, camera);
 }
 
 requestAnimationFrame(tick);
 
 
-const tutorialLines = [
-  '🌹 1) Manda una Rosa = entras a bailar',
-  '👑 2) Quien más done se salva del tornado',
-  '📈 3) Si se salva otra ronda, ¡crece!',
-  '🌪️ 4) El tornado se lleva a los demás'
-];
+const tutorialLines = THEME.tutorialLines;
 let tutorialIdx = 0;
 setInterval(() => {
   const el = document.getElementById('tutorial-rot');

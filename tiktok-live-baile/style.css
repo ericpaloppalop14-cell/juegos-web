@@ -827,3 +827,20 @@ html, body {
   opacity: 1;
   transform: translateX(-50%) scale(1);
 }
+
+
+/* Acentos visuales suaves por tema (mantiene intactas las zonas seguras y el HUD) */
+body.theme-feria .tt-host-av {
+  background: linear-gradient(135deg, #e11d48, #f59e0b);
+}
+body.theme-feria #cta-bar {
+  background: linear-gradient(90deg, rgba(190, 18, 60, 0.92), rgba(245, 158, 11, 0.92));
+  border-color: rgba(255, 210, 63, 0.7);
+}
+body.theme-estadio .tt-host-av {
+  background: linear-gradient(135deg, #059669, #0284c7);
+}
+body.theme-estadio #cta-bar {
+  background: linear-gradient(90deg, rgba(5, 150, 105, 0.92), rgba(2, 132, 199, 0.92));
+  border-color: rgba(63, 224, 176, 0.7);
+}

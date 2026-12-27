@@ -1,0 +1,106 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+  <title>Verbena y Feria 24H · TikTok LIVE</title>
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 32 32%22><circle cx=%2216%22 cy=%2216%22 r=%2215%22 fill=%22%236d122f%22/><text x=%2216%22 y=%2222%22 text-anchor=%22middle%22 font-size=%2218%22>🎡</text></svg>">
+  <link rel="stylesheet" href="../style.css">
+  <script type="importmap">
+  {
+    "imports": {
+      "three": "../lib/three.module.min.js"
+    }
+  }
+  </script>
+</head>
+<body>
+  <div id="stage-frame">
+    <div id="canvas-wrap"></div>
+    <div id="tags-layer"></div>
+
+    <!-- Zona segura superior (62px): en demo muestra la barra estilo TikTok LIVE; con ?sim=0 queda libre para la UI real de TikTok -->
+    <div id="tt-top-safe">
+      <div class="tt-host-pill">
+        <span class="tt-host-av">🎡</span>
+        <div class="tt-host-meta">
+          <div class="tt-host-name">Verbena 24H</div>
+          <div class="tt-host-likes">❤️ <span id="tt-likes-num">12,4K</span></div>
+        </div>
+        <span class="tt-live-badge">LIVE</span>
+      </div>
+      <div class="tt-viewers-pill">👁️ <span id="tt-viewers-num">248</span></div>
+    </div>
+
+    <!-- Panel de Regalos estilo TikTok LIVE (respetando zona segura superior) -->
+    <header id="top-hud">
+      <div id="gift-grid"></div>
+      <div id="status-row">
+        <div id="tornado-timer">🌪️ TORNADO EN 02:30</div>
+        <div class="status-right">
+          <div id="dancer-count">🕺 0 / 60</div>
+          <button id="btn-audio" title="Activar o silenciar música">🔇</button>
+        </div>
+      </div>
+    </header>
+
+    <!-- Cómo se juega, siempre visible -->
+    <div id="howto">
+      <div class="howto-step"><b>1</b><span>Manda 🌹 Rosa<br>= entras a bailar</span></div>
+      <div class="howto-step"><b>2</b><span>Quien más done<br>se salva y crece</span></div>
+      <div class="howto-step"><b>3</b><span>El tornado llega<br>en <em id="howto-time">02:30</em></span></div>
+    </div>
+    <div id="tutorial-rot">🕶️ El portero abre la valla a quien manda una Rosa</div>
+
+    <!-- Meta gratuita de Likes (Tap Tap) + comando gratis por chat -->
+    <aside id="taptap-box">
+      <div class="tt-goal-head">
+        <span>❤️ TAP TAP</span>
+        <span id="taptap-num">0 / 200</span>
+      </div>
+      <div class="tt-goal-track"><div id="taptap-fill"></div></div>
+      <div class="tt-goal-tip">💬 Escribe <b>baila</b> o <b>salto</b> gratis</div>
+    </aside>
+
+    <!-- Banner compacto de mini-evento / acrobacia de donante -->
+    <div id="event-banner"></div>
+
+    <!-- Quién va ganando y se salvará -->
+    <aside id="leaderboard">
+      <div class="lb-title">👑 VA GANANDO</div>
+      <div id="winning-line">Nadie todavía</div>
+      <div id="leader-list"></div>
+    </aside>
+
+    <!-- Aviso central solo para eventos gigantes (Tornado / Boda / Banda) -->
+    <div id="gift-toast"></div>
+
+    <!-- Banners de regalo estilo TikTok entrando por la izquierda ("usuario envió Rosa x5") -->
+    <div id="tt-gift-banners"></div>
+
+    <!-- Feed de chat estilo TikTok LIVE abajo-izquierda (oculto en ?sim=0 para no tapar el chat real de TikTok) -->
+    <div id="tt-chat-feed"></div>
+
+    <!-- Corazones flotantes de likes subiendo por la derecha -->
+    <div id="tt-hearts-layer"></div>
+
+    <!-- Llamada a la acción respetando la zona segura inferior de TikTok -->
+    <div id="cta-bar">🌹 ¡Manda una Rosa y entra a la Verbena!</div>
+
+    <!-- Panel de desarrollo / simulación (oculto por completo con ?sim=0) -->
+    <div id="sim-dock">
+      <div id="sim-panel">
+        <div class="sim-head">
+          <span id="sim-status" class="sim-status sim">Modo simulación</span>
+          <button id="sim-auto">⏸ Pausar auto</button>
+        </div>
+        <div id="sim-actions"></div>
+      </div>
+      <button id="sim-toggle">🧪 Simulador</button>
+    </div>
+  </div>
+
+  <script>window.__THEME = 'feria';</script>
+  <script type="module" src="../js/main.js"></script>
+</body>
+</html>

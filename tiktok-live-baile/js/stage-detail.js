@@ -2,6 +2,7 @@
 // Todo estático se agrupa por material con merge estático para mantener pocos draw calls (24h / PC medio).
 import * as THREE from 'three';
 import { loadPacks, getPack, charMat } from '../reused/tornado/charpack.js';
+const ASSET_BASE = new URL('../', import.meta.url).href;
 
 // ---------- utilidades ----------
 function cv(w, h) { const c = document.createElement('canvas'); c.width = w; c.height = h; return [c, c.getContext('2d')]; }
@@ -184,6 +185,7 @@ function truss(batch, geos, mat, from, to, size = 0.42) {
 }
 
 export function buildStageDetail(scene, root, anims, opts = {}) {
+  let qualityLevel = opts.lite ? 2 : 0;
   const group = new THREE.Group();
   root.add(group);
   const B = new Batch();
@@ -1161,7 +1163,7 @@ export function buildStageDetail(scene, root, anims, opts = {}) {
   // Se monta sobre los mismos grupos de animación; si no carga, queda el portero procedural.
   (async () => {
     try {
-      await loadPacks(['portero'], './', '1');
+      await loadPacks(['portero'], ASSET_BASE, '1');
       const pk = getPack('portero');
       if (!pk) return;
       const P = pk.parts;
@@ -1421,6 +1423,8 @@ export function buildStageDetail(scene, root, anims, opts = {}) {
     for (const p of platters) p.rotation.y = t * 3.2;
 
     for (const hz of hazes) {
+      hz.m.visible = qualityLevel < 2;
+      if (qualityLevel >= 2) continue;
       hz.m.position.x = hz.x0 + Math.sin(t * 0.25 + hz.ph) * 1.2;
       hz.m.rotation.z = t * 0.05 + hz.ph;
       hz.m.material.opacity = 0.13 + beat * 0.05;
@@ -1432,7 +1436,7 @@ export function buildStageDetail(scene, root, anims, opts = {}) {
       c.stick.rotation.z = Math.sin(t * 4.2 + c.ph) * 0.5;
     }
 
-    for (const f of flags) {
+    if (qualityLevel < 2) for (const f of flags) {
       const pos = f.f.geometry.attributes.position;
       for (let i = 0; i < pos.count; i++) {
         const x = f.base[i * 3], y = f.base[i * 3 + 1];
@@ -1465,5 +1469,6 @@ export function buildStageDetail(scene, root, anims, opts = {}) {
     setSing(on) { singOn = !!on; },
     bouncer: bouncerApi,
     gate,
+    setQualityLevel(lvl) { qualityLevel = lvl; }
   };
 }

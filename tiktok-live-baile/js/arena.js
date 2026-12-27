@@ -121,7 +121,7 @@ function makeSkyDome() {
   );
 }
 
-export function buildArena(scene) {
+export function buildArena(scene, opts = {}) {
   const anims = [];
   const root = new THREE.Group();
   scene.add(root);
@@ -364,7 +364,7 @@ export function buildArena(scene) {
 
   });
 
-  const detail = buildStageDetail(scene, root, anims);
+  const detail = buildStageDetail(scene, root, anims, opts);
 
   return {
     detail,
@@ -374,6 +374,7 @@ export function buildArena(scene) {
     setBand(on) { bandActive = !!on; detail.setBand(on); },
     setWedding(on) { weddingActive = !!on; },
     setSing(on) { singActive = !!on; detail.setSing(on); },
+    setQualityLevel(lvl) { detail.setQualityLevel?.(lvl); },
     update(t) { for (const fn of anims) fn(t); }
   };
 }

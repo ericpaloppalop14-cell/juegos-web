@@ -4,6 +4,54 @@ import { CHARS as RACER_CHARS } from '../reused/racers/data.js';
 import { makeCharacter, animCharacter, toon, mesh } from '../reused/racers/gfx.js';
 import { loadPacks, hasPack, buildChar } from '../reused/tornado/charpack.js';
 import { makeTornado, Particles, Rings } from '../reused/tornado/fx.js';
+import { PEGOTON_CHARS, makePegotonChar } from './pegoton-chars.js';
+
+const ASSET_BASE = new URL('../', import.meta.url).href;
+
+// Accesorios compartidos para temas (sin crear materiales por personaje -> estable 24h)
+const feriaHatBrimGeo = new THREE.CylinderGeometry(0.62, 0.66, 0.06, 14);
+const feriaHatTopGeo = new THREE.CylinderGeometry(0.32, 0.38, 0.28, 14);
+const feriaStrawMat = new THREE.MeshStandardMaterial({ color: '#f3d27a', roughness: 0.78 });
+const feriaRedMat = new THREE.MeshStandardMaterial({ color: '#e11d48', roughness: 0.65 });
+const feriaKerchiefGeo = new THREE.TorusGeometry(0.42, 0.09, 6, 14);
+const stadiumBandGeo = new THREE.TorusGeometry(0.44, 0.07, 6, 14);
+const STADIUM_BAND_MATS = [
+  new THREE.MeshStandardMaterial({ color: '#ef4444', roughness: 0.7 }),
+  new THREE.MeshStandardMaterial({ color: '#3b82f6', roughness: 0.7 }),
+  new THREE.MeshStandardMaterial({ color: '#facc15', roughness: 0.7 }),
+  new THREE.MeshStandardMaterial({ color: '#10b981', roughness: 0.7 })
+];
+let propIdx = 0;
+
+function attachThemeProp(model, themeId, headOffset, isPegoton) {
+  if (themeId === 'feria') {
+    const k = propIdx++;
+    if (k % 2 === 0) {
+      // Sombrero de paja de verbena con cinta roja
+      const hat = new THREE.Group();
+      hat.position.y = Math.max(1.25, headOffset * 0.82);
+      const brim = new THREE.Mesh(feriaHatBrimGeo, feriaStrawMat);
+      const top = new THREE.Mesh(feriaHatTopGeo, feriaStrawMat);
+      top.position.y = 0.16;
+      const rib = new THREE.Mesh(new THREE.CylinderGeometry(0.37, 0.39, 0.07, 14), feriaRedMat);
+      rib.position.y = 0.06;
+      hat.add(brim, top, rib);
+      model.add(hat);
+    } else {
+      // Pañuelo rojo de fiestas al cuello
+      const kch = new THREE.Mesh(feriaKerchiefGeo, feriaRedMat);
+      kch.rotation.x = Math.PI / 2;
+      kch.position.y = Math.max(0.55, headOffset * 0.38);
+      model.add(kch);
+    }
+  } else if (themeId === 'estadio' && !isPegoton) {
+    // Cinta deportiva de equipo en la cabeza
+    const band = new THREE.Mesh(stadiumBandGeo, STADIUM_BAND_MATS[propIdx++ % STADIUM_BAND_MATS.length]);
+    band.rotation.x = Math.PI / 2;
+    band.position.y = Math.max(1.15, headOffset * 0.75);
+    model.add(band);
+  }
+}
 
 export const TORNADO_IDS = [
   'dona', 'gato', 'disco', 'unicornio', 'dragon', 'rockero',
@@ -88,7 +136,7 @@ function pickDanceStyle(user) {
 }
 
 export class DancerManager {
-  constructor({ scene, camera, arena, tagsContainer, maxDancers = 60, onCountChange, onEventBanner }) {
+  constructor({ scene, camera, arena, tagsContainer, maxDancers = 60, onCountChange, onEventBanner, theme = null, lite = false }) {
     this.scene = scene;
     this.camera = camera;
     this.arena = arena;
@@ -96,6 +144,9 @@ export class DancerManager {
     this.maxDancers = maxDancers;
     this.onCountChange = onCountChange || (() => {});
     this.onEventBanner = onEventBanner || (() => {});
+    this.theme = theme;
+    this.themeId = theme ? theme.id : 'default';
+    this.particleScale = lite ? 0.45 : 1.0;
     this.giftCine = null;
     this.giftCineQueue = [];
     this.miniEvent = null;
@@ -170,7 +221,7 @@ export class DancerManager {
 
   async preloadTornadoChars() {
     try {
-      await loadPacks(TORNADO_IDS, './', '1');
+      await loadPacks(TORNADO_IDS, ASSET_BASE, '1');
       this.packsReady = true;
     } catch (e) {
       console.warn('[Dancers] No se pudieron cargar algunos modelos .bin de Tornado Limpieza:', e);
@@ -225,17 +276,34 @@ export class DancerManager {
     slot.bubble.classList.remove('show');
   }
 
+  setQualityLevel(lvl) {
+    this.particleScale = lvl >= 2 ? 0.45 : (lvl === 1 ? 0.72 : 1.0);
+  }
+
+  _burst(x, y, z, count, opts) {
+    const n = Math.max(4, Math.round(count * this.particleScale));
+    this.parts.burst(x, y, z, n, opts);
+  }
+
   _createRandomModel() {
+    if (this.themeId === 'estadio' && Math.random() < 0.52) {
+      const pch = PEGOTON_CHARS[Math.floor(Math.random() * PEGOTON_CHARS.length)];
+      const m = makePegotonChar(pch);
+      return { model: m, kind: 'pegoton', charName: pch.n, baseScale: 1.02, headOffset: 1.9 };
+    }
     const useTornado = this.packsReady && Math.random() < 0.5;
     if (useTornado) {
       const id = TORNADO_IDS[Math.floor(Math.random() * TORNADO_IDS.length)];
       if (hasPack(id)) {
         const m = buildChar(id);
-        return { model: m, kind: 'tornado', charName: id, baseScale: 1.05, headOffset: (m.userData.h || 1.5) * 1.18 };
+        const hOff = (m.userData.h || 1.5) * 1.18;
+        attachThemeProp(m, this.themeId, hOff, false);
+        return { model: m, kind: 'tornado', charName: id, baseScale: 1.05, headOffset: hOff };
       }
     }
     const ch = MOCHI_POOL[Math.floor(Math.random() * MOCHI_POOL.length)];
     const m = makeCharacter(ch);
+    attachThemeProp(m, this.themeId, 2.05, false);
     return { model: m, kind: 'mochi', charName: ch.name, baseScale: 0.72, headOffset: 2.05 };
   }
 
@@ -245,7 +313,7 @@ export class DancerManager {
       const existing = this.byUser.get(key);
       // Pequeña celebración al volver a enviar Rosa
       existing.hopBoost = 1.0;
-      this.parts.burst(existing.root.position.x, 1.8, existing.root.position.z, 14, { color: CONFETTI_COLS, speed: 5, size: 0.34, life: 1.0, shape: 1, up: 3.5 });
+      this._burst(existing.root.position.x, 1.8, existing.root.position.z, 14, { color: CONFETTI_COLS, speed: 5, size: 0.34, life: 1.0, shape: 1, up: 3.5 });
       return { dancer: existing, isNew: false };
     }
 
@@ -303,7 +371,7 @@ export class DancerManager {
     this.dancers.push(dancer);
     this.byUser.set(key, dancer);
 
-    this.parts.burst(root.position.x, 1.2, root.position.z, 22, { color: CONFETTI_COLS, speed: 6, size: 0.36, life: 1.1, shape: 1, up: 4 });
+    this._burst(root.position.x, 1.2, root.position.z, 22, { color: CONFETTI_COLS, speed: 6, size: 0.36, life: 1.1, shape: 1, up: 4 });
     this.rings.spawn(root.position.x, root.position.z, 0.4, 2.5, 0x7ff5ff, 0.65, 0.85, 0.12);
     this.onCountChange(this.dancers.length);
     return { dancer, isNew: true };
@@ -373,7 +441,7 @@ export class DancerManager {
     if (this.byUser.has(key)) {
       const existing = this.byUser.get(key);
       existing.hopBoost = 1.0;
-      this.parts.burst(existing.root.position.x, 1.8, existing.root.position.z, 14, { color: CONFETTI_COLS, speed: 5, size: 0.34, life: 1.0, shape: 1, up: 3.5 });
+      this._burst(existing.root.position.x, 1.8, existing.root.position.z, 14, { color: CONFETTI_COLS, speed: 5, size: 0.34, life: 1.0, shape: 1, up: 3.5 });
       return { dancer: existing, isNew: false };
     }
     if (!this.entranceEnabled || !this.queueSlots || this.tornadoState.active) return this.spawnOrGet(user);
@@ -430,7 +498,7 @@ export class DancerManager {
     this.dancers.push(dancer);
     this.byUser.set(key, dancer);
     this.entranceQueue.push(dancer);
-    this.parts.burst(start.x, 1.6, start.z, 16, { color: CONFETTI_COLS, speed: 5, size: 0.32, life: 1.0, shape: 1, up: 3.5 });
+    this._burst(start.x, 1.6, start.z, 16, { color: CONFETTI_COLS, speed: 5, size: 0.32, life: 1.0, shape: 1, up: 3.5 });
     this.onCountChange(this.dancers.length);
 
     // rellena la cola por detrás
@@ -475,7 +543,7 @@ export class DancerManager {
       startZ: d.root.position.z
     };
     const p = d.root.position;
-    this.parts.burst(p.x, 1.8, p.z, opts.big ? 34 : 20, { color: meta.cols, speed: opts.big ? 7.5 : 5.5, size: 0.36, life: 1.15, shape: 1, up: 4.5 });
+    this._burst(p.x, 1.8, p.z, opts.big ? 34 : 20, { color: meta.cols, speed: opts.big ? 7.5 : 5.5, size: 0.36, life: 1.15, shape: 1, up: 4.5 });
     this.rings.spawn(p.x, p.z, 0.4, opts.big ? 3.8 : 2.6, meta.cols[0], 0.75, 0.9, 0.14);
 
     if (opts.zoom && !this.tornadoState.active) {
@@ -530,7 +598,7 @@ export class DancerManager {
     if (this.tornadoState.active) return;
     const pts = [[0, 0], [-4.5, -3], [4.5, -3], [-4.5, 3.5], [4.5, 3.5]];
     for (const [x, z] of pts) {
-      this.parts.burst(x, 3.4, z, 22, { color: CONFETTI_COLS, speed: 7.5, size: 0.42, life: 1.5, shape: 1, up: 5.5 });
+      this._burst(x, 3.4, z, 22, { color: CONFETTI_COLS, speed: 7.5, size: 0.42, life: 1.5, shape: 1, up: 5.5 });
     }
     this.rings.spawn(0, 0, 0.8, 10.5, 0xff8fe0, 1.1, 0.95, 0.16);
     const moves = ['backflip', 'superjump', 'spin'];
@@ -538,7 +606,7 @@ export class DancerManager {
     for (const d of this.dancers) {
       if (d.state === 'dance') this.triggerTrick(d, mv, { zoom: false, big: false });
     }
-    this.onEventBanner('🎉 ¡FIESTA TAP TAP! ¡TODOS A SALTAR!', '#ff8fe0', 3.4);
+    this.onEventBanner(this.theme?.miniEvents?.tapTapParty || '🎉 ¡FIESTA TAP TAP! ¡TODOS A SALTAR!', '#ff8fe0', 3.4);
   }
 
   startMiniEvent(forceType = null) {
@@ -551,27 +619,29 @@ export class DancerManager {
     let targets = [];
     let banner = '';
     let accent = '#ffd23f';
+    const meCfg = this.theme?.miniEvents;
     if (type === 'danceoff') {
       const a = pool[Math.floor(Math.random() * pool.length)];
       const b = pool.find(x => x !== a) || a;
       targets = [a, b];
-      banner = `⚔️ ¡DUELO! ${a.user} vs ${b.user}`;
-      accent = '#ff9b42';
+      const info = meCfg ? meCfg.danceoff(a.user, b.user) : { banner: `⚔️ ¡DUELO! ${a.user} vs ${b.user}`, accent: '#ff9b42' };
+      banner = info.banner; accent = info.accent;
       this.rings.spawn(0, 0, 0.5, 5.2, 0xff9b42, 1.0, 0.95, 0.16);
     } else if (type === 'conga') {
       targets = pool.slice(0, 24);
-      banner = '🚂 ¡TREN DE LA CONGA! ¡TODOS EN FILA!';
-      accent = '#3fe0b0';
+      const info = meCfg ? meCfg.conga() : { banner: '🚂 ¡TREN DE LA CONGA! ¡TODOS EN FILA!', accent: '#3fe0b0' };
+      banner = info.banner; accent = info.accent;
+      this.arena.setWave?.(true);
     } else if (type === 'spotlight') {
       const star = pool[Math.floor(Math.random() * pool.length)];
       targets = [star];
-      banner = `🔦 ¡FOCO EN ${star.user.toUpperCase()}!`;
-      accent = '#ffd23f';
+      const info = meCfg ? meCfg.spotlight(star.user) : { banner: `🔦 ¡FOCO EN ${star.user.toUpperCase()}!`, accent: '#ffd23f' };
+      banner = info.banner; accent = info.accent;
       this.triggerTrick(star, 'vippose', { zoom: false, big: true });
     } else if (type === 'freeze') {
       targets = pool;
-      banner = '🧊 ¡ESTATUAS DISCO! ¡QUIETOS EN 3, 2, 1...!';
-      accent = '#7ff5ff';
+      const info = meCfg ? meCfg.freeze() : { banner: '🧊 ¡ESTATUAS DISCO! ¡QUIETOS EN 3, 2, 1...!', accent: '#7ff5ff' };
+      banner = info.banner; accent = info.accent;
     }
 
     this.miniEvent = { type, t: 0, dur: 9.0, targets, freezeBurstDone: false };
@@ -597,6 +667,7 @@ export class DancerManager {
     if (me) {
       me.t += dt;
       if (this.tornadoState.active || me.t >= me.dur) {
+        if (me.type === 'conga') this.arena.setWave?.(false);
         this.miniEvent = null;
         this.spotBeam.visible = false;
       } else if (me.type === 'spotlight') {
@@ -614,14 +685,14 @@ export class DancerManager {
       } else if (me.type === 'freeze') {
         if (me.t >= 6.0 && !me.freezeBurstDone) {
           me.freezeBurstDone = true;
-          this.onEventBanner('💥 ¡A BAILAR OTRA VEZ!', '#7ff5ff', 2.2);
-          this.parts.burst(0, 3.2, 0, 42, { color: CONFETTI_COLS, speed: 8.5, size: 0.42, life: 1.3, shape: 1, up: 5.5 });
+          this.onEventBanner(this.theme?.miniEvents?.freezeEnd || '💥 ¡A BAILAR OTRA VEZ!', '#7ff5ff', 2.2);
+          this._burst(0, 3.2, 0, 42, { color: CONFETTI_COLS, speed: 8.5, size: 0.42, life: 1.3, shape: 1, up: 5.5 });
           this.rings.spawn(0, 0, 0.6, 9.5, 0x7ff5ff, 0.9, 0.95, 0.16);
           for (const d of this.dancers) if (d.state === 'dance') d.hopBoost = 1.6;
         }
       } else if (me.type === 'danceoff') {
         if (Math.random() < dt * 5) {
-          this.parts.burst(0, 2.2, 0, 3, { color: [0xff9b42, 0xffd23f, 0xff5c93], speed: 4.5, size: 0.3, life: 0.9, shape: 1, up: 3.5 });
+          this._burst(0, 2.2, 0, 3, { color: [0xff9b42, 0xffd23f, 0xff5c93], speed: 4.5, size: 0.3, life: 0.9, shape: 1, up: 3.5 });
         }
       }
     } else {
@@ -707,7 +778,7 @@ export class DancerManager {
     dancer.hopBoost = 1.4;
     if (dancer.tag) dancer.tag.el.classList.add('gold');
     const p = dancer.root.position;
-    this.parts.burst(p.x, 1.8, p.z, 36, { color: [0xffd23f, 0xfff3a8, 0xffffff], speed: 7, size: 0.42, life: 1.3, shape: 1, up: 4.5 });
+    this._burst(p.x, 1.8, p.z, 36, { color: [0xffd23f, 0xfff3a8, 0xffffff], speed: 7, size: 0.42, life: 1.3, shape: 1, up: 4.5 });
     this.rings.spawn(p.x, p.z, 0.5, 3.4, 0xffd23f, 0.85, 0.95, 0.15);
     return dancer;
   }
@@ -718,7 +789,7 @@ export class DancerManager {
     dancer.targetScale = Math.max(dancer.targetScale || 1, 2.15);
     dancer.hopBoost = 1.6;
     const p = dancer.root.position;
-    this.parts.burst(p.x, 2.2, p.z, 40, { color: [0xff9b42, 0xffd23f, 0xff5c93], speed: 8.5, size: 0.48, life: 1.4, shape: 1, up: 5 });
+    this._burst(p.x, 2.2, p.z, 40, { color: [0xff9b42, 0xffd23f, 0xff5c93], speed: 8.5, size: 0.48, life: 1.4, shape: 1, up: 5 });
     this.rings.spawn(p.x, p.z, 0.8, 5.2, 0xff9b42, 0.9, 0.95, 0.16);
     return dancer;
   }
@@ -729,7 +800,7 @@ export class DancerManager {
     dancer.state = 'manteo';
     dancer.stateT = 0;
     const p = dancer.root.position;
-    this.parts.burst(p.x, 2.0, p.z, 32, { color: CONFETTI_COLS, speed: 7.5, size: 0.4, life: 1.3, shape: 1, up: 6 });
+    this._burst(p.x, 2.0, p.z, 32, { color: CONFETTI_COLS, speed: 7.5, size: 0.4, life: 1.3, shape: 1, up: 6 });
     this.rings.spawn(p.x, p.z, 0.5, 3.6, 0x3fe0b0, 0.75, 0.9, 0.15);
     return dancer;
   }
@@ -745,7 +816,7 @@ export class DancerManager {
     dancer.state = 'sing';
     dancer.stateT = 0;
     this.arena.setSing(true);
-    this.parts.burst(0, 3.2, -9.2, 35, { color: [0x7ff5ff, 0xff8fe0, 0xffd23f], speed: 6.5, size: 0.42, life: 1.4, shape: 1, up: 4.5 });
+    this._burst(0, 3.2, -9.2, 35, { color: [0x7ff5ff, 0xff8fe0, 0xffd23f], speed: 6.5, size: 0.42, life: 1.4, shape: 1, up: 4.5 });
     return dancer;
   }
 
@@ -754,7 +825,7 @@ export class DancerManager {
     this.bandTimer = 20;
     this.arena.setBand(true);
     for (const bm of this.bandMembers) bm.g.visible = true;
-    this.parts.burst(0, 4.0, -10.4, 55, { color: CONFETTI_COLS, speed: 9.5, size: 0.48, life: 1.6, shape: 1, up: 5.5 });
+    this._burst(0, 4.0, -10.4, 55, { color: CONFETTI_COLS, speed: 9.5, size: 0.48, life: 1.6, shape: 1, up: 5.5 });
     this.rings.spawn(0, -10.4, 1.0, 7.5, 0xc57aff, 1.0, 0.95, 1.5);
   }
 
@@ -786,7 +857,7 @@ export class DancerManager {
     });
 
     this.arena.setWedding(true);
-    this.parts.burst(0, 3.0, 0, 65, { color: [0xff5c93, 0xff8fe0, 0xffffff, 0xffd23f], speed: 9, size: 0.5, life: 1.7, shape: 1, up: 6 });
+    this._burst(0, 3.0, 0, 65, { color: [0xff5c93, 0xff8fe0, 0xffffff, 0xffd23f], speed: 9, size: 0.5, life: 1.7, shape: 1, up: 6 });
     this.rings.spawn(0, 0, 0.6, 7.0, 0xff8fe0, 1.1, 0.95, 0.18);
     return dancer;
   }
@@ -802,7 +873,7 @@ export class DancerManager {
 
   burstLikes(count = 5) {
     const n = Math.min(25, 4 + count);
-    this.parts.burst((Math.random() - 0.5) * 10, 1.5, (Math.random() - 0.5) * 10, n, {
+    this._burst((Math.random() - 0.5) * 10, 1.5, (Math.random() - 0.5) * 10, n, {
       color: [0xff5c93, 0xff8fe0, 0xffd23f], speed: 5, size: 0.38, life: 1.2, shape: 1, up: 5.5, g: 3
     });
   }
@@ -844,7 +915,7 @@ export class DancerManager {
       }
       badge.textContent = '👑 REY/REINA DE LA PISTA · CRECE x' + rounds;
     }
-    this.parts.burst(d.root.position.x, 1.8, d.root.position.z, 42, { color: [0xffd23f, 0xfff3a8, 0xffffff, 0xff8fe0], speed: 7, size: 0.42, life: 1.3, shape: 1, up: 4.5 });
+    this._burst(d.root.position.x, 1.8, d.root.position.z, 42, { color: [0xffd23f, 0xfff3a8, 0xffffff, 0xff8fe0], speed: 7, size: 0.42, life: 1.3, shape: 1, up: 4.5 });
     this.rings.spawn(d.root.position.x, d.root.position.z, 0.6, 4.2, 0xffd23f, 0.9, 0.95, 0.16);
     return d;
   }
@@ -991,7 +1062,7 @@ export class DancerManager {
       bncLook.lookTarget = entering ? entering.root.position : null;
       if (bncLook.consumeBurst && bncLook.consumeBurst()) {
         const bp = bncLook.group.position;
-        this.parts.burst(bp.x, 2.4, bp.z, 22, { color: [0xffd23f, 0xfff3a8, 0xff4fa3, 0xffffff], speed: 6, size: 0.32, life: 0.9, shape: 1, up: 3.2 });
+        this._burst(bp.x, 2.4, bp.z, 22, { color: [0xffd23f, 0xfff3a8, 0xff4fa3, 0xffffff], speed: 6, size: 0.32, life: 0.9, shape: 1, up: 3.2 });
       }
     }
     this._updateWaiting(dt, t);
@@ -1014,7 +1085,7 @@ export class DancerManager {
     if (this.singTimer > 0) {
       this.singTimer -= dt;
       if (Math.random() < dt * 5) {
-        this.parts.burst(0, 3.4, -9.2, 2, { color: [0x7ff5ff, 0xffd23f, 0xff8fe0], speed: 3.2, size: 0.32, life: 1.0, shape: 1, up: 3.5, g: 1 });
+        this._burst(0, 3.4, -9.2, 2, { color: [0x7ff5ff, 0xffd23f, 0xff8fe0], speed: 3.2, size: 0.32, life: 1.0, shape: 1, up: 3.5, g: 1 });
       }
       if (this.singTimer <= 0 && this.singer) {
         this.singer.state = 'dance';
@@ -1026,7 +1097,7 @@ export class DancerManager {
     if (this.weddingTimer > 0) {
       this.weddingTimer -= dt;
       if (Math.random() < dt * 6) {
-        this.parts.burst((Math.random() - 0.5) * 3, 2.5, (Math.random() - 0.5) * 2, 3, { color: [0xff5c93, 0xff8fe0, 0xffffff], speed: 3.5, size: 0.34, life: 1.1, shape: 1, up: 4, g: 2 });
+        this._burst((Math.random() - 0.5) * 3, 2.5, (Math.random() - 0.5) * 2, 3, { color: [0xff5c93, 0xff8fe0, 0xffffff], speed: 3.5, size: 0.34, life: 1.1, shape: 1, up: 4, g: 2 });
       }
       if (this.weddingTimer <= 0 && this.weddingPair) {
         for (const d of this.weddingPair) {
@@ -1064,7 +1135,7 @@ export class DancerManager {
       }
       this.tornado.update(t * 2.2, ts.R, ts.x, 0, ts.z, { x: Math.sin(t * 2.2) * 0.08, z: Math.cos(t * 1.9) * 0.08 }, 1 + Math.sin(t * 6) * 0.05);
       if (Math.random() < dt * 28) {
-        this.parts.burst(ts.x, 1.5 + Math.random() * 5, ts.z, 3, { color: CONFETTI_COLS, speed: 7, size: 0.35, life: 0.9, shape: 1, up: 6, g: 2 });
+        this._burst(ts.x, 1.5 + Math.random() * 5, ts.z, 3, { color: CONFETTI_COLS, speed: 7, size: 0.35, life: 0.9, shape: 1, up: 6, g: 2 });
       }
       if (u >= 1) {
         ts.active = false;
@@ -1150,7 +1221,7 @@ export class DancerManager {
           d.state = 'dance';
           d.hopBoost = 1.2;
           if (d.tag) d.tag.el.classList.remove('donor');
-          this.parts.burst(d.root.position.x, 1.4, d.root.position.z, 20, { color: CONFETTI_COLS, speed: 6, size: 0.34, life: 1.0, shape: 1, up: 4 });
+          this._burst(d.root.position.x, 1.4, d.root.position.z, 20, { color: CONFETTI_COLS, speed: 6, size: 0.34, life: 1.0, shape: 1, up: 4 });
         }
       } else if (d.state === 'sucked') {
         d.stateT += dt;
