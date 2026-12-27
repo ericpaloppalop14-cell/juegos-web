@@ -455,11 +455,14 @@ export class DancerManager {
     const tx = -ed.z, tz = ed.x;
     // cámara dentro de la pista, desplazada a un lado para no quedar detrás de un poste de la puerta
     // cámara fuera, de lado, para ver la cola y la puerta sin un poste delante
-    c.pos.set(
-      look.x + ed.x * 1.2 - tx * (8.0 + spread),
-      look.y + 6.4,
-      look.z + ed.z * 1.2 - tz * (8.0 + spread)
-    );
+    // plano limpio: elevado, desde dentro de la pista, mirando puerta + portero + quien entra
+    // plano desde fuera, de frente al portero, para ver cara, gafas, valla y a quien entra
+    const gp = this.arena.detail.gatePos;
+    look.copy(gp);
+    if (this.arena.detail.bouncer) look.lerp(this.arena.detail.bouncer.group.position, 0.45);
+    look.y = 1.7;
+    c.pos.set(-12.0, 6.8, 15.6);
+    look.set(-6.0, 1.5, 11.3);
   }
 
   // ---- ACCIONES DE REGALOS ----
@@ -732,6 +735,8 @@ export class DancerManager {
       const gpw = this.arena.detail.gatePos;
       w.root.rotation.y = Math.atan2(gpw.x - w.root.position.x, gpw.z - w.root.position.z) + Math.sin(t * 0.9 + w.phase) * 0.25;
       w.root.rotation.z = Math.sin(t * 2.2 + w.phase) * 0.05;
+      const cineOnHide = this.cine && this.cine.blend > 0.22;
+      w.root.visible = !cineOnHide;
       const sc = w.baseScale * Math.min(1, w.root.scale.x / w.baseScale + dt * 2);
       w.root.scale.setScalar(sc);
       if (w.kind === 'tornado') this._animTornadoChar(w.model, t * 0.6, w.phase, false);
@@ -743,7 +748,8 @@ export class DancerManager {
         else {
           const sx = (this._proj.x * 0.5 + 0.5) * rectW;
           const sy = (-this._proj.y * 0.5 + 0.5) * rectH;
-          w.tag.el.style.opacity = '0.92';
+          const cineOn = this.cine && this.cine.blend > 0.25;
+          w.tag.el.style.opacity = cineOn ? '0' : '0.92';
           w.tag.el.style.transform = `translate3d(${sx.toFixed(1)}px, ${sy.toFixed(1)}px, 0) translate(-50%, -100%)`;
         }
       }
@@ -869,7 +875,32 @@ export class DancerManager {
 
       if (d.state === 'enter') {
         d.stateT += dt;
-        const u = Math.min(1, d.stateT / d.enterDur);
+        let u = Math.min(1, d.stateT / d.enterDur);
+        const bnc = this.arena.detail && this.arena.detail.bouncer;
+        if (bnc && d.path && d.path.length >= 4) {
+          if (d.gateU == null) {
+            const a = d.path[0].distanceTo(d.path[1]);
+            d.gateU = d.pathLen > 0 ? a / d.pathLen : 0.35;
+          }
+          const eNow = u < 0.5 ? 2 * u * u : 1 - Math.pow(-2 * u + 2, 2) / 2;
+          if (!d.gateCleared && eNow >= d.gateU - 0.01) {
+            if (this.gateBusy !== d && !this.gateBusy) {
+              this.gateBusy = d;
+              bnc.requestAdmit();
+            }
+            if (this.gateBusy === d && bnc.isOpen()) d.gateCleared = true;
+            else {
+              d.stateT = Math.max(0, d.stateT - dt);
+              u = Math.min(1, d.stateT / d.enterDur);
+              d.root.rotation.y += 0; 
+            }
+          }
+          if (d.gateCleared && !d.gatePassed && eNow > Math.min(0.92, d.gateU + 0.2)) {
+            d.gatePassed = true;
+            bnc.closeGate();
+            if (this.gateBusy === d) this.gateBusy = null;
+          }
+        }
         const e = u < 0.5 ? 2 * u * u : 1 - Math.pow(-2 * u + 2, 2) / 2;
         const prev = this._tmpA.copy(d.root.position);
         this._pathPoint(d.path, e, this._tmpB);

@@ -429,11 +429,11 @@ function handleLiveEvent(ev) {
     switch (act.id) {
       case 'unirse': dancers.requestJoin(ev.user); break;
       case 'dorado': dancers.applyGold(ev.user); break;
-      case 'gigante': dancers.applyGiant(ev.user); break;
+      case 'gigante': dancers.applyGiant(ev.user); if (dancers.arena.detail.bouncer) dancers.arena.detail.bouncer.react(); break;
       case 'manteo': dancers.applyManteo(ev.user); break;
       case 'cantar': dancers.applySing(ev.user); break;
       case 'banda':
-        dancers.applyBand(ev.user);
+        dancers.applyBand(ev.user); if (dancers.arena.detail.bouncer) dancers.arena.detail.bouncer.react();
         showToast(act.emoji, ev.user, '¡TRAJO A LA BANDA!', act.accent);
         break;
       case 'boda':
@@ -567,11 +567,11 @@ function tick(now) {
 
   const shake = dancers.tornadoState.active ? 0.28 : 0;
   widePos.set(
-    Math.sin(elapsed * 0.22) * 2.4 + (Math.random() - 0.5) * shake,
-    21.6 + Math.sin(elapsed * 0.35) * 0.6 + (Math.random() - 0.5) * shake,
-    31.2 + Math.cos(elapsed * 0.18) * 0.8
+    -6.2 + Math.sin(elapsed * 0.22) * 0.7 + (Math.random() - 0.5) * shake,
+    13.2 + Math.sin(elapsed * 0.35) * 0.25 + (Math.random() - 0.5) * shake,
+    18.0 + Math.cos(elapsed * 0.18) * 0.3
   );
-  wideLook.set(0, 1.1, -1.4);
+  wideLook.set(-3.2, 0.6, 1.4);
   const cine = dancers.getCine();
   if (cine && cine.blend > 0.001) {
     const b = cine.blend * cine.blend * (3 - 2 * cine.blend);

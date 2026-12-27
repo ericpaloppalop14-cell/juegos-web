@@ -700,3 +700,21 @@ html, body {
 #winning-line { font-size: 10.5px; }
 .lb-save { color: #7dffb0; font-weight: 800; }
 #tutorial-rot { top: 264px; }
+
+
+/* HUD más ligero */
+#top-hud { background: linear-gradient(180deg, rgba(12, 5, 32, 0.38) 0%, rgba(12, 5, 32, 0.08) 80%, rgba(12, 5, 32, 0) 100%); padding: 2px 8px 2px; }
+.gift-card { background: rgba(20, 9, 48, 0.48); border-width: 1.2px; padding: 2px 4px; box-shadow: none; }
+.gc-ico, .gc-ico svg { width: 18px; height: 18px; }
+.gc-gift { opacity: 0.85; }
+#status-row { margin-top: 3px; }
+#tornado-timer { background: rgba(18, 8, 46, 0.5); padding: 2px 9px; }
+#howto { top: 168px; gap: 4px; }
+.howto-step { background: rgba(16, 6, 40, 0.5); border-width: 1.4px; min-height: 32px; padding: 2px 5px; box-shadow: none; }
+#tutorial-rot { top: 206px; background: rgba(254, 44, 85, 0.55); border-width: 1px; padding: 2px 10px; font-size: 11px; }
+#leaderboard { top: 232px; background: rgba(12, 6, 32, 0.5); }
+
+/* HUD ligero: sin solapes y sin cartel rotatorio duplicado */
+#howto { top: 196px; }
+#tutorial-rot { display: none !important; }
+#leaderboard { top: 238px; }

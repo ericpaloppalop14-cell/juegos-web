@@ -795,6 +795,227 @@ export function buildStageDetail(scene, root, anims, opts = {}) {
   B.build(group);
 
   // =====================================================================
+
+  // =====================================================================
+  // PORTERO: traje negro, gafas, extravagante, abre la valla de terciopelo
+  // =====================================================================
+  const bouncer = new THREE.Group();
+  const bSide = 1; // lado de la tangente positivo, separado de la cola
+  bouncer.position.set(
+    ex * (FLOOR_R + 1.35) + tx * 1.45 * bSide,
+    0,
+    ez * (FLOOR_R + 1.35) + tz * 1.45 * bSide
+  );
+  group.add(bouncer);
+  const bLight = new THREE.PointLight('#ffe6b0', 18, 9, 1.6);
+  bLight.position.set(0, 3.2, 1.4);
+  bouncer.add(bLight);
+
+  const suit = new THREE.MeshStandardMaterial({ color: '#2a2a34', roughness: 0.38, metalness: 0.22 });
+  const suitHi = new THREE.MeshStandardMaterial({ color: '#2a2a32', roughness: 0.35, metalness: 0.25 });
+  const shirt = new THREE.MeshStandardMaterial({ color: '#f4f1ea', roughness: 0.55 });
+  const tieM = new THREE.MeshStandardMaterial({ color: '#111114', roughness: 0.4 });
+  const skin = new THREE.MeshStandardMaterial({ color: '#e0a06a', roughness: 0.55 });
+  const hairM = new THREE.MeshStandardMaterial({ color: '#ff2bd6', roughness: 0.4, emissive: '#7a1068', emissiveIntensity: 0.35 });
+  const hair2 = new THREE.MeshStandardMaterial({ color: '#ffe14a', roughness: 0.35, emissive: '#8a6a00', emissiveIntensity: 0.25 });
+  const glass = new THREE.MeshStandardMaterial({ color: '#050508', roughness: 0.15, metalness: 0.7 });
+  const goldM = new THREE.MeshStandardMaterial({ color: '#ffd24a', roughness: 0.25, metalness: 0.85, emissive: '#6a4a00', emissiveIntensity: 0.25 });
+  const shoe = new THREE.MeshStandardMaterial({ color: '#0b0b0e', roughness: 0.3, metalness: 0.4 });
+
+  function mesh(geo, mat, parent, pos, rot, scl) {
+    const m = new THREE.Mesh(geo, mat);
+    if (pos) m.position.set(...pos);
+    if (rot) m.rotation.set(...rot);
+    if (scl) m.scale.set(...scl);
+    m.castShadow = true;
+    parent.add(m);
+    return m;
+  }
+  // piernas enormes
+  const legL = new THREE.Group(); legL.position.set(-0.28, 0.72, 0); bouncer.add(legL);
+  const legR = new THREE.Group(); legR.position.set(0.28, 0.72, 0); bouncer.add(legR);
+  mesh(new THREE.CapsuleGeometry(0.2, 0.55, 4, 8), suit, legL, [0, -0.32, 0]);
+  mesh(new THREE.CapsuleGeometry(0.2, 0.55, 4, 8), suit, legR, [0, -0.32, 0]);
+  mesh(new THREE.BoxGeometry(0.34, 0.16, 0.52), shoe, legL, [0, -0.7, 0.08]);
+  mesh(new THREE.BoxGeometry(0.34, 0.16, 0.52), shoe, legR, [0, -0.7, 0.08]);
+
+  const torso = new THREE.Group(); torso.position.y = 0.78; bouncer.add(torso);
+  mesh(new THREE.SphereGeometry(0.72, 16, 12), suit, torso, [0, 0.62, 0], null, [1.15, 1.05, 0.85]);
+  mesh(new THREE.SphereGeometry(0.42, 12, 10), suitHi, torso, [-0.38, 0.78, 0.28], null, [1.1, 0.9, 0.8]);
+  mesh(new THREE.SphereGeometry(0.42, 12, 10), suitHi, torso, [0.38, 0.78, 0.28], null, [1.1, 0.9, 0.8]);
+  mesh(new THREE.BoxGeometry(0.28, 0.7, 0.08), shirt, torso, [0, 0.62, 0.58]);
+  mesh(new THREE.BoxGeometry(0.1, 0.55, 0.05), tieM, torso, [0, 0.55, 0.64]);
+  // cadenas de oro
+  mesh(new THREE.TorusGeometry(0.28, 0.045, 8, 18), goldM, torso, [0, 0.95, 0.42], [1.15, 0, 0]);
+  mesh(new THREE.TorusGeometry(0.36, 0.04, 8, 18), goldM, torso, [0, 0.82, 0.46], [1.2, 0, 0]);
+  mesh(new THREE.SphereGeometry(0.09, 8, 8), goldM, torso, [0, 0.58, 0.62]);
+
+  const armL = new THREE.Group(); armL.position.set(-0.78, 1.15, 0); torso.add(armL);
+  const armR = new THREE.Group(); armR.position.set(0.78, 1.15, 0); torso.add(armR);
+  mesh(new THREE.SphereGeometry(0.34, 12, 10), suit, armL, [0, 0.02, 0], null, [1.15, 1, 1]);
+  mesh(new THREE.SphereGeometry(0.34, 12, 10), suit, armR, [0, 0.02, 0], null, [1.15, 1, 1]);
+  mesh(new THREE.CapsuleGeometry(0.24, 0.55, 4, 8), suit, armL, [0, -0.42, 0]);
+  mesh(new THREE.CapsuleGeometry(0.24, 0.55, 4, 8), suit, armR, [0, -0.42, 0]);
+  const handL = mesh(new THREE.SphereGeometry(0.2, 10, 8), skin, armL, [0, -0.86, 0.04]);
+  const handR = mesh(new THREE.SphereGeometry(0.2, 10, 8), skin, armR, [0, -0.86, 0.04]);
+  // pulgar del pulgar arriba, oculto salvo gesto
+  const thumb = mesh(new THREE.CapsuleGeometry(0.11, 0.34, 4, 8), skin, handR, [0.0, 0.34, 0.12]);
+  thumb.rotation.z = -0.15;
+  thumb.visible = false;
+
+  // lista
+  const clip = new THREE.Group();
+  clip.position.set(0.05, -0.7, 0.22);
+  armL.add(clip);
+  mesh(new THREE.BoxGeometry(0.42, 0.55, 0.04), new THREE.MeshStandardMaterial({ color: '#f7f1d8', roughness: 0.7 }), clip, [0, 0, 0]);
+  mesh(new THREE.BoxGeometry(0.16, 0.06, 0.05), goldM, clip, [0, 0.26, 0.02]);
+
+  const head = new THREE.Group(); head.position.set(0, 1.55, 0); torso.add(head);
+  mesh(new THREE.SphereGeometry(0.46, 16, 12), skin, head, [0, 0.28, 0], null, [1.05, 1, 0.95]);
+  // gafas
+  mesh(new THREE.BoxGeometry(0.34, 0.16, 0.08), glass, head, [-0.18, 0.32, 0.4]);
+  mesh(new THREE.BoxGeometry(0.34, 0.16, 0.08), glass, head, [0.18, 0.32, 0.4]);
+  mesh(new THREE.BoxGeometry(0.12, 0.05, 0.05), glass, head, [0, 0.34, 0.42]);
+  // pinganillo
+  mesh(new THREE.SphereGeometry(0.07, 8, 8), glass, head, [0.46, 0.28, 0.02]);
+  mesh(new THREE.TorusGeometry(0.08, 0.018, 6, 10), glass, head, [0.42, 0.18, 0.12], [0.4, 0.6, 0]);
+  // mohawk extravagante
+  for (let i = 0; i < 7; i++) {
+    const spike = mesh(new THREE.ConeGeometry(0.11, 0.55 + (i % 2) * 0.18, 6), i % 2 ? hair2 : hairM, head, [0, 0.72, -0.28 + i * 0.1]);
+    spike.rotation.x = -0.35 + i * 0.08;
+  }
+  mesh(new THREE.SphereGeometry(0.16, 8, 8), hairM, head, [-0.28, 0.62, 0.05]);
+  mesh(new THREE.SphereGeometry(0.16, 8, 8), hair2, head, [0.3, 0.6, 0.02]);
+  // sonrisa
+  mesh(new THREE.TorusGeometry(0.12, 0.025, 6, 10, Math.PI), new THREE.MeshStandardMaterial({ color: '#6a2a22' }), head, [0, 0.12, 0.42], [0.2, 0, Math.PI]);
+
+  bouncer.scale.setScalar(1.12);
+  const faceGate = new THREE.Vector3(ex * (FLOOR_R + 1.0), 0, ez * (FLOOR_R + 1.0));
+  bouncer.rotation.y = Math.atan2(ex, ez); // mira hacia fuera: la cola y la cámara ven su cara
+
+  // Valla de terciopelo que se abre: pivote en el poste izquierdo de la puerta
+  const barrier = new THREE.Group();
+  gate.add(barrier);
+  barrier.position.set(-1.75, 0, 0);
+  const ropeCurve = new THREE.QuadraticBezierCurve3(
+    new THREE.Vector3(0, 1.08, 0),
+    new THREE.Vector3(1.75, 0.62, 0),
+    new THREE.Vector3(3.5, 1.08, 0)
+  );
+  const barrierRope = new THREE.Mesh(new THREE.TubeGeometry(ropeCurve, 18, 0.075, 8, false), M.velvet);
+  barrierRope.castShadow = true;
+  barrier.add(barrierRope);
+  const hook = new THREE.Mesh(new THREE.SphereGeometry(0.1, 8, 8), M.gold);
+  hook.position.set(3.5, 1.08, 0);
+  barrier.add(hook);
+
+  const bouncerState = {
+    mode: 'idle', // idle | check | thumb | open | hold | close | react
+    t: 0,
+    idleT: 0,
+    open: 0,
+    queue: 0,
+    reactT: 0,
+    admitted: false
+  };
+  let lastAnimT = 0;
+
+  function setArms(mode, k, t) {
+    thumb.visible = false;
+    clip.visible = true;
+    if (mode === 'cross') {
+      armL.rotation.set(-1.15, 0.2, 0.85);
+      armR.rotation.set(-1.15, -0.2, -0.85);
+    } else if (mode === 'list') {
+      armL.rotation.set(-1.35, 0.4, 0.35);
+      armR.rotation.set(-0.2, 0, -0.15);
+      head.rotation.x = 0.35;
+    } else if (mode === 'flex') {
+      armL.rotation.set(-0.2, 0, 1.7 + Math.sin(t * 8) * 0.08);
+      armR.rotation.set(-0.2, 0, -1.7 - Math.sin(t * 8) * 0.08);
+    } else if (mode === 'thumb') {
+      armL.rotation.set(-1.0, 0.2, 0.7);
+      armR.rotation.set(-2.7, 0.15, -0.15);
+      thumb.visible = true;
+    } else if (mode === 'open') {
+      armL.rotation.set(-0.4, 0, 0.4);
+      armR.rotation.set(-1.6, -0.8, -1.1);
+    } else {
+      armL.rotation.set(0.15, 0, 0.25);
+      armR.rotation.set(0.15, 0, -0.25);
+    }
+    void k;
+  }
+
+  function updateBouncer(t) {
+    const dt = Math.min(0.05, Math.max(0, t - lastAnimT || 0.016));
+    lastAnimT = t;
+    bouncerState.t += dt;
+    bouncerState.idleT += dt;
+    head.rotation.x += (0 - head.rotation.x) * Math.min(1, dt * 4);
+    torso.position.y = 0.78 + Math.sin(t * 2.2) * 0.025;
+    torso.rotation.z = Math.sin(t * 1.4) * 0.03;
+
+    if (bouncerState.reactT > 0 && bouncerState.mode === 'idle') {
+      bouncerState.reactT -= dt;
+      setArms('flex', 1, t);
+      head.rotation.y = Math.sin(t * 6) * 0.25;
+    } else if (bouncerState.mode === 'idle') {
+      const cycle = bouncerState.idleT % 9;
+      if (cycle < 3) setArms('cross', 1, t);
+      else if (cycle < 6) setArms('list', 1, t);
+      else setArms('flex', 1, t);
+      head.rotation.y = Math.sin(t * 0.7) * 0.35;
+    }
+
+    if (bouncerState.mode === 'check') {
+      setArms('list', 1, t);
+      if (bouncerState.t > 0.85) { bouncerState.mode = 'thumb'; bouncerState.t = 0; }
+    } else if (bouncerState.mode === 'thumb') {
+      setArms('thumb', 1, t);
+      if (bouncerState.t > 0.7) { bouncerState.mode = 'open'; bouncerState.t = 0; }
+    } else if (bouncerState.mode === 'open') {
+      setArms('open', 1, t);
+      bouncerState.open = Math.min(1, bouncerState.open + dt * 1.8);
+      if (bouncerState.open >= 1) { bouncerState.mode = 'hold'; bouncerState.t = 0; bouncerState.admitted = true; }
+    } else if (bouncerState.mode === 'hold') {
+      setArms('thumb', 1, t);
+      bouncerState.open = 1;
+    } else if (bouncerState.mode === 'close') {
+      setArms('cross', 1, t);
+      bouncerState.open = Math.max(0, bouncerState.open - dt * 1.6);
+      if (bouncerState.open <= 0) {
+        bouncerState.admitted = false;
+        if (bouncerState.queue > 0) { bouncerState.queue--; bouncerState.mode = 'check'; bouncerState.t = 0; }
+        else { bouncerState.mode = 'idle'; bouncerState.t = 0; }
+      }
+    }
+    // abre hacia fuera, girando sobre el poste
+    barrier.rotation.y = bouncerState.open * 1.55; // abre hacia el lado visible de la cámara
+  }
+
+  const bouncerApi = {
+    requestAdmit() {
+      if (bouncerState.mode === 'idle' || bouncerState.mode === 'react') {
+        bouncerState.mode = 'check';
+        bouncerState.t = 0;
+        bouncerState.admitted = false;
+      } else if (bouncerState.mode !== 'check' && bouncerState.mode !== 'thumb' && bouncerState.mode !== 'open') {
+        bouncerState.queue++;
+      }
+    },
+    isOpen() { return bouncerState.open > 0.82; },
+    closeGate() {
+      if (bouncerState.mode === 'hold' || bouncerState.mode === 'open') {
+        bouncerState.mode = 'close';
+        bouncerState.t = 0;
+      }
+    },
+    react() { bouncerState.reactT = 2.2; },
+    state: bouncerState,
+    group: bouncer
+  };
+
   // Animación
   // =====================================================================
   let bandOn = false, confettiT = 0;
@@ -853,6 +1074,7 @@ export function buildStageDetail(scene, root, anims, opts = {}) {
     }
     for (const l of lanterns) l.l.position.y = l.y0 + Math.sin(t * 1.3 + l.ph) * 0.08;
 
+    updateBouncer(t);
     bandProps.visible = bandOn;
     if (bandOn) {
       for (let i = 0; i < lasers.length; i++) {
@@ -873,5 +1095,7 @@ export function buildStageDetail(scene, root, anims, opts = {}) {
     floorR: FLOOR_R,
     setBand(on) { bandOn = !!on; },
     setSing(on) { singOn = !!on; },
+    bouncer: bouncerApi,
+    gate,
   };
 }
