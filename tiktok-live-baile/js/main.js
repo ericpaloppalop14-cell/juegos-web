@@ -6,6 +6,11 @@ import { Audio as GameAudio } from '../reused/racers/audio.js';
 import { buildArena } from './arena.js';
 import { DancerManager } from './dancers.js';
 import { LiveAdapter } from './live-adapter.js';
+import { RoomEnvironment } from '../lib/addons/environments/RoomEnvironment.js';
+import { EffectComposer } from '../lib/addons/postprocessing/EffectComposer.js';
+import { RenderPass } from '../lib/addons/postprocessing/RenderPass.js';
+import { UnrealBloomPass } from '../lib/addons/postprocessing/UnrealBloomPass.js';
+import { OutputPass } from '../lib/addons/postprocessing/OutputPass.js';
 
 const params = new URLSearchParams(location.search);
 const SIM_ENABLED = params.get('sim') !== '0';
@@ -202,17 +207,31 @@ function spawnLikeHearts(n = 3) {
 const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
 renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
-renderer.toneMappingExposure = 1.12;
+renderer.toneMappingExposure = 0.96;
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 renderer.outputColorSpace = THREE.SRGBColorSpace;
 canvasWrap.appendChild(renderer.domElement);
 
 const scene = new THREE.Scene();
-scene.fog = new THREE.FogExp2('#1d0d47', 0.0085);
+scene.fog = new THREE.FogExp2('#1d0d47', 0.0115);
+{
+  const pm = new THREE.PMREMGenerator(renderer);
+  scene.environment = pm.fromScene(new RoomEnvironment(), 0.04).texture;
+  pm.dispose();
+}
 initCharEnv(renderer);
 
-const hemi = new THREE.HemisphereLight('#c4b4ff', '#2c1460', 1.25);
+const hemi = new THREE.HemisphereLight('#c4b4ff', '#2c1460', 0.95);
 scene.add(hemi);
-const keyLight = new THREE.DirectionalLight('#fff5e8', 1.5);
+const keyLight = new THREE.DirectionalLight('#fff5e8', 1.7);
+keyLight.castShadow = true;
+keyLight.shadow.mapSize.set(1536, 1536);
+keyLight.shadow.camera.left = -20; keyLight.shadow.camera.right = 20;
+keyLight.shadow.camera.top = 22; keyLight.shadow.camera.bottom = -22;
+keyLight.shadow.camera.near = 2; keyLight.shadow.camera.far = 70;
+keyLight.shadow.bias = -0.0006; keyLight.shadow.normalBias = 0.03;
+keyLight.shadow.radius = 3;
 keyLight.position.set(12, 24, 16);
 scene.add(keyLight);
 const rimCyan = new THREE.PointLight('#7ff5ff', 28, 45, 1.4);
@@ -225,9 +244,17 @@ const centerGlow = new THREE.PointLight('#ffd23f', 16, 30, 1.5);
 centerGlow.position.set(0, 6, 2);
 scene.add(centerGlow);
 
-const camera = new THREE.PerspectiveCamera(46, 9 / 16, 0.2, 240);
+const camera = new THREE.PerspectiveCamera(54, 9 / 16, 0.2, 240);
+const widePos = new THREE.Vector3(), wideLook = new THREE.Vector3(), camLook = new THREE.Vector3();
 camera.position.set(0, 16.5, 22.8);
 camera.lookAt(0, 2.2, -3.5);
+
+const composer = new EffectComposer(renderer);
+composer.addPass(new RenderPass(scene, camera));
+const bloomPass = new UnrealBloomPass(new THREE.Vector2(270, 480), 0.28, 0.42, 0.92);
+composer.addPass(bloomPass);
+composer.addPass(new OutputPass());
+const BLOOM = params.get('bloom') !== '0';
 
 function resize() {
   const w = canvasWrap.clientWidth || 540;
@@ -235,6 +262,7 @@ function resize() {
   camera.aspect = w / h;
   camera.updateProjectionMatrix();
   renderer.setSize(w, h, false);
+  composer.setSize(w, h);
 }
 window.addEventListener('resize', resize);
 resize();
@@ -285,17 +313,44 @@ function addScore(user, coins) {
   renderLeaderboard();
 }
 
+let champion = null;
+
+function roundLeader() {
+  const top = [...scores.entries()].sort((a, b) => b[1] - a[1]);
+  return top[0] || null;
+}
+
+function predictedSurvivor() {
+  const leader = roundLeader();
+  if (champion) {
+    const champCoins = scores.get(champion.user) || 0;
+    if (leader && leader[0] !== champion.user && leader[1] > champCoins) return { user: leader[0], coins: leader[1], replacing: true };
+    return { user: champion.user, coins: champCoins, replacing: false };
+  }
+  if (leader) return { user: leader[0], coins: leader[1], replacing: false };
+  return null;
+}
+
 function renderLeaderboard() {
   const top = [...scores.entries()].sort((a, b) => b[1] - a[1]).slice(0, 3);
+  const win = document.getElementById('winning-line');
+  const pred = predictedSurvivor();
+  if (win) {
+    if (!pred && champion) win.innerHTML = '@' + esc(champion.user) + ' — campeón<br><span class="lb-save">REY/REINA DE LA PISTA x' + champion.rounds + '</span>';
+    else if (!pred) win.textContent = 'Nadie todavía';
+    else if (champion && pred.user === champion.user && pred.coins === 0) win.innerHTML = '@' + esc(pred.user) + '<br><span class="lb-save">REY/REINA DE LA PISTA x' + champion.rounds + '</span>';
+    else win.innerHTML = '@' + esc(pred.user) + ' — ' + pred.coins + ' monedas<br><span class="lb-save">Este se salva</span>';
+  }
   if (top.length === 0) {
     leaderList.innerHTML = '<div class="lb-empty">Sé el primero 🌹</div>';
     return;
   }
   const medals = ['🥇', '🥈', '🥉'];
   leaderList.innerHTML = top.map(([u, pts], i) =>
-    `<div class="lb-row"><span class="lb-m">${medals[i]}</span><span class="lb-u">${esc(u)}</span><span class="lb-p">🪙 ${pts}</span></div>`
+    '<div class="lb-row"><span class="lb-m">' + medals[i] + '</span><span class="lb-u">' + esc(u) + '</span><span class="lb-p">🪙 ' + pts + '</span></div>'
   ).join('');
 }
+
 renderLeaderboard();
 
 let toastTimer = null;
@@ -328,16 +383,32 @@ function formatTime(sec) {
 }
 
 function launchTornado(byUser = null) {
-  if (!dancers.triggerTornado()) return;
+  const pred = predictedSurvivor();
+  const survivor = pred ? pred.user : null;
+  if (!dancers.triggerTornado(survivor)) return;
   roundLeft = ROUND_SEC;
   tornadoCooldown = 7.8;
-  showToast('🌪️', byUser || 'FIN DE RONDA', '¡TORNADO VACÍA LA PISTA!', '#5cf2ff');
+  scores.clear();
+  renderLeaderboard();
+  if (survivor) {
+    const same = champion && champion.user === survivor;
+    const rounds = same ? champion.rounds + 1 : 1;
+    if (champion && champion.user !== survivor) dancers.clearChampionMarks(survivor.toLowerCase());
+    champion = { user: survivor, rounds, coins: pred.coins };
+    renderLeaderboard();
+    dancers.ensureDancer(survivor);
+    showToast('👑', survivor, same ? ('¡SE SALVA Y CRECE! x' + rounds) : '¡REY/REINA DE LA PISTA!', '#ffd23f');
+    pushChatLine('<span class="tt-chat-gift">👑 ' + esc(survivor) + ' se salva del tornado y se queda bailando</span>');
+    setTimeout(() => { dancers.crownChampion(survivor, rounds); }, 4200);
+  } else {
+    showToast('🌪️', byUser || 'FIN DE RONDA', '¡TORNADO VACÍA LA PISTA!', '#5cf2ff');
+    pushChatLine('<span class="tt-chat-gift">🌪️ ¡LLEGÓ EL TORNADO! Todos fuera de la pista</span>');
+  }
   flashGiftCard('tornado');
-  pushChatLine('<span class="tt-chat-gift">🌪️ ¡LLEGÓ EL TORNADO! Todos fuera de la pista</span>');
   if (audioUnlocked && !audioMuted) {
     try { GameAudio.sfxPlay('hit'); } catch {}
   }
-  setTimeout(() => { scores.clear(); renderLeaderboard(); }, 7600);
+  setTimeout(() => { renderLeaderboard(); dancers.setSavedHint(null); }, 7600);
 }
 
 // ---- Procesador unificado de eventos TikTok LIVE ----
@@ -356,7 +427,7 @@ function handleLiveEvent(ev) {
     if (dancers.tornadoState.active && act.id !== 'tornado') return;
 
     switch (act.id) {
-      case 'unirse': dancers.spawnOrGet(ev.user); break;
+      case 'unirse': dancers.requestJoin(ev.user); break;
       case 'dorado': dancers.applyGold(ev.user); break;
       case 'gigante': dancers.applyGiant(ev.user); break;
       case 'manteo': dancers.applyManteo(ev.user); break;
@@ -438,6 +509,7 @@ if (!SIM_ENABLED) {
 }
 
 await dancers.preloadTornadoChars();
+dancers.initWaitingLine();
 if (SIM_ENABLED) {
   for (let i = 0; i < 14; i++) dancers.spawnOrGet(adapter.pickUser(false));
   adapter.triggerJoin('SofiDance');
@@ -450,6 +522,8 @@ window.__BAILE__ = {
   adapter,
   dancers,
   arena,
+  camera,
+  renderer,
   launchTornado,
   setRoundLeft(s) { roundLeft = s; },
   toggleSimPanel(open) { simPanel.classList.toggle('open', open); },
@@ -460,7 +534,7 @@ window.__BAILE__ = {
       arena.update(elapsed);
       dancers.update(0.04, elapsed);
     }
-    renderer.render(scene, camera);
+    if (BLOOM) composer.render(); else renderer.render(scene, camera);
   }
 };
 
@@ -478,18 +552,40 @@ function tick(now) {
     tornadoCooldown -= dt;
     timerEl.textContent = '🌪️ ¡TORNADO EN PISTA!';
     timerEl.classList.add('danger');
+    const htNow = document.getElementById('howto-time');
+    if (htNow) htNow.textContent = formatTime(roundLeft);
   } else {
     roundLeft -= dt;
     timerEl.textContent = `🌪️ TORNADO EN ${formatTime(roundLeft)}`;
+    const ht = document.getElementById('howto-time');
+    if (ht) ht.textContent = formatTime(roundLeft);
+    const predSave = predictedSurvivor();
+    dancers.setSavedHint(roundLeft <= 12 && predSave ? predSave.user : null);
     timerEl.classList.toggle('danger', roundLeft <= 10);
     if (roundLeft <= 0) launchTornado(null);
   }
 
   const shake = dancers.tornadoState.active ? 0.28 : 0;
-  camera.position.x = Math.sin(elapsed * 0.22) * 3.8 + (Math.random() - 0.5) * shake;
-  camera.position.y = 16.0 + Math.sin(elapsed * 0.35) * 0.9 + (Math.random() - 0.5) * shake;
-  camera.position.z = 22.8 + Math.cos(elapsed * 0.18) * 1.4;
-  camera.lookAt(0, 2.2, -3.2);
+  widePos.set(
+    Math.sin(elapsed * 0.22) * 2.4 + (Math.random() - 0.5) * shake,
+    21.6 + Math.sin(elapsed * 0.35) * 0.6 + (Math.random() - 0.5) * shake,
+    31.2 + Math.cos(elapsed * 0.18) * 0.8
+  );
+  wideLook.set(0, 1.1, -1.4);
+  const cine = dancers.getCine();
+  if (cine && cine.blend > 0.001) {
+    const b = cine.blend * cine.blend * (3 - 2 * cine.blend);
+    camera.position.lerpVectors(widePos, cine.pos, b);
+    camLook.lerpVectors(wideLook, cine.look, b);
+  } else {
+    camera.position.copy(widePos);
+    camLook.copy(wideLook);
+  }
+  if (window.__CAMDBG) {
+    camera.position.set(...window.__CAMDBG.pos);
+    camLook.set(...window.__CAMDBG.look);
+  }
+  camera.lookAt(camLook);
 
   const beat = Math.pow(Math.max(0, Math.sin(elapsed * 2.1 * Math.PI)), 4);
   rimCyan.intensity = 24 + beat * 16;
@@ -498,7 +594,22 @@ function tick(now) {
 
   arena.update(elapsed);
   dancers.update(dt, elapsed);
-  renderer.render(scene, camera);
+  if (BLOOM) composer.render(); else renderer.render(scene, camera);
 }
 
 requestAnimationFrame(tick);
+
+
+const tutorialLines = [
+  '🌹 1) Manda una Rosa = entras a bailar',
+  '👑 2) Quien más done se salva del tornado',
+  '📈 3) Si se salva otra ronda, ¡crece!',
+  '🌪️ 4) El tornado se lleva a los demás'
+];
+let tutorialIdx = 0;
+setInterval(() => {
+  const el = document.getElementById('tutorial-rot');
+  if (!el) return;
+  tutorialIdx = (tutorialIdx + 1) % tutorialLines.length;
+  el.textContent = tutorialLines[tutorialIdx];
+}, 3200);

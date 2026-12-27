@@ -83,6 +83,8 @@ export class DancerManager {
     this.byUser = new Map();
     this.packsReady = false;
     this._proj = new THREE.Vector3();
+    this._tmpA = new THREE.Vector3();
+    this._tmpB = new THREE.Vector3();
 
     // Partículas y ondas reutilizadas de TORNADO LIMPIEZA
     this.parts = new Particles(scene, 900);
@@ -115,7 +117,11 @@ export class DancerManager {
 
     // Pool fijo de etiquetas DOM (sin fugas en 24h)
     this.tagPool = [];
-    for (let i = 0; i < maxDancers; i++) {
+    this.waiting = [];
+    this.entranceQueue = [];
+    this.cine = null;
+    this.entranceEnabled = true;
+    for (let i = 0; i < maxDancers + 10; i++) {
       const el = document.createElement('div');
       el.className = 'dancer-tag';
       el.style.display = 'none';
@@ -214,7 +220,7 @@ export class DancerManager {
 
     // Límite de 60 personajes: recicla el más antiguo normal si está lleno
     if (this.dancers.length >= this.maxDancers) {
-      const victim = this.dancers.find(d => d.state === 'dance' && !d.isGold && d.targetScale < 1.5) || this.dancers[0];
+      const victim = this.dancers.find(d => d.state === 'dance' && !d.isGold && !d.isChampion && d.targetScale < 1.5) || this.dancers[0];
       if (victim) this._removeDancer(victim);
     }
 
@@ -283,6 +289,179 @@ export class DancerManager {
     this.onCountChange(this.dancers.length);
   }
 
+
+  // ---- COLA DE ESPERA FUERA DE LA PISTA (entrada con cordón de terciopelo) ----
+  initWaitingLine() {
+    const slots = this.arena.detail && this.arena.detail.queueSlots;
+    if (!slots) return;
+    this.queueSlots = slots;
+    for (let i = 0; i < slots.length; i++) this._spawnWaiting(i, false);
+  }
+
+  _inventName() {
+    const A = ['Pipo', 'Lulú', 'Trufa', 'Nube', 'Coco', 'Mimi', 'Bongo', 'Kira', 'Tofu', 'Lila', 'Ñam', 'Chispa', 'Pelusa', 'Mochi', 'Gofre', 'Dango', 'Kiwi', 'Pompón', 'Sushi', 'Nori'];
+    const Bx = ['Feliz', 'Saltarín', 'Bailón', 'Curioso', 'Dormilón', 'Brillante', 'Veloz', 'Risueño', 'Estelar', 'Goloso'];
+    let n = A[Math.floor(Math.random() * A.length)] + ' ' + Bx[Math.floor(Math.random() * Bx.length)];
+    if (this.waiting.some(w => w.name === n)) n += ' ' + (2 + Math.floor(Math.random() * 8));
+    return n;
+  }
+
+  _spawnWaiting(slotIdx, fromBack = true) {
+    if (!this.queueSlots) return;
+    const built = this._createRandomModel();
+    const root = new THREE.Group();
+    root.add(built.model);
+    const slot = this.queueSlots[Math.min(slotIdx, this.queueSlots.length - 1)];
+    const back = this.queueSlots[this.queueSlots.length - 1];
+    const dir = this.arena.detail.entranceDir;
+    if (fromBack) root.position.set(back.x + dir.x * 1.6, 0, back.z + dir.z * 1.6);
+    else root.position.set(slot.x, 0, slot.z);
+    const gp0 = this.arena.detail.gatePos;
+    root.rotation.y = Math.atan2(gp0.x - root.position.x, gp0.z - root.position.z);
+    root.scale.setScalar(built.baseScale);
+    this.scene.add(root);
+    const name = this._inventName();
+    const w = {
+      name, root, model: built.model, kind: built.kind, baseScale: built.baseScale, headOffset: built.headOffset,
+      slot: slotIdx, phase: Math.random() * 6.28, tag: this._allocTag(name), leaving: false
+    };
+    if (w.tag) w.tag.el.classList.add('waiting');
+    this.waiting.push(w);
+    return w;
+  }
+
+  _refreshWaitingSlots() {
+    this.waiting.forEach((w, i) => { w.slot = i; });
+  }
+
+  // Rosa: el primero de la cola recibe el nombre del donante y entra caminando
+  requestJoin(user) {
+    const key = user.toLowerCase();
+    if (this.byUser.has(key)) {
+      const existing = this.byUser.get(key);
+      existing.hopBoost = 1.0;
+      this.parts.burst(existing.root.position.x, 1.8, existing.root.position.z, 14, { color: CONFETTI_COLS, speed: 5, size: 0.34, life: 1.0, shape: 1, up: 3.5 });
+      return { dancer: existing, isNew: false };
+    }
+    if (!this.entranceEnabled || !this.queueSlots || this.tornadoState.active) return this.spawnOrGet(user);
+
+    if (this.dancers.length >= this.maxDancers) {
+      const victim = this.dancers.find(d => d.state === 'dance' && !d.isGold && !d.isChampion && d.targetScale < 1.5) || this.dancers[0];
+      if (victim) this._removeDancer(victim);
+    }
+
+    let w = this.waiting.find(x => !x.leaving);
+    if (!w) return this.spawnOrGet(user);
+    w.leaving = true;
+    this.waiting.splice(this.waiting.indexOf(w), 1);
+    this._refreshWaitingSlots();
+
+    // renombrar con el usuario que ha donado
+    w.user = user; w.key = key;
+    if (w.tag) {
+      w.tag.name.textContent = user;
+      w.tag.av.textContent = (user[0] || '?').toUpperCase();
+      w.tag.av.style.background = hashColor(user);
+      w.tag.el.classList.remove('waiting');
+      w.tag.el.classList.add('donor');
+    }
+
+    const idx = this.dancers.length;
+    const ringIdx = idx % 3;
+    const radius = 3.2 + ringIdx * 2.55 + (Math.random() - 0.5) * 0.9;
+    const angle = (idx * 2.39996) % (Math.PI * 2);
+    const gp = this.arena.detail.gatePos, ed = this.arena.detail.entranceDir;
+    const start = w.root.position.clone();
+    const path = [
+      start,
+      new THREE.Vector3(gp.x + ed.x * 0.9, 0, gp.z + ed.z * 0.9),
+      new THREE.Vector3(gp.x - ed.x * 1.8, 0, gp.z - ed.z * 1.8),
+      new THREE.Vector3(Math.cos(angle) * radius, 0, Math.sin(angle) * radius)
+    ];
+
+    const dancer = {
+      user, key, kind: w.kind, charName: w.name, root: w.root, model: w.model,
+      baseScale: w.baseScale, headOffset: w.headOffset,
+      curScale: 1.0, targetScale: 1.0,
+      angle, radius,
+      orbitSpeed: (ringIdx % 2 === 0 ? 1 : -1) * (0.28 + Math.random() * 0.14),
+      phase: w.phase, hopBoost: 0,
+      isGold: false, crown: null, wedHat: null,
+      state: 'enter', stateT: 0,
+      path, pathLen: 0,
+      suckAngle: 0, suckR: 0, suckH: 0, suckSpeed: 0,
+      tag: w.tag, bubbleTimer: 0
+    };
+    for (let i = 1; i < path.length; i++) dancer.pathLen += path[i].distanceTo(path[i - 1]);
+    dancer.enterDur = Math.max(2.2, Math.min(3.6, dancer.pathLen / 3.4));
+    this.dancers.push(dancer);
+    this.byUser.set(key, dancer);
+    this.entranceQueue.push(dancer);
+    this.parts.burst(start.x, 1.6, start.z, 16, { color: CONFETTI_COLS, speed: 5, size: 0.32, life: 1.0, shape: 1, up: 3.5 });
+    this.onCountChange(this.dancers.length);
+
+    // rellena la cola por detrás
+    this._spawnWaiting(this.waiting.length, true);
+    return { dancer, isNew: true };
+  }
+
+  _pathPoint(path, u, out) {
+    let total = 0; const seg = [];
+    for (let i = 1; i < path.length; i++) { const l = path[i].distanceTo(path[i - 1]); seg.push(l); total += l; }
+    let d = u * total;
+    for (let i = 0; i < seg.length; i++) {
+      if (d <= seg[i] || i === seg.length - 1) {
+        const k = seg[i] > 0 ? Math.min(1, d / seg[i]) : 1;
+        return out.lerpVectors(path[i], path[i + 1], k);
+      }
+      d -= seg[i];
+    }
+    return out.copy(path[path.length - 1]);
+  }
+
+  // Cámara cinematográfica: devuelve null o { pos, look, blend }
+  getCine() { return this.cine; }
+
+  _updateCine(dt) {
+    // arrancar siguiente plano si hay entradas pendientes
+    if (!this.cine && this.entranceQueue.length) {
+      const group = [];
+      while (this.entranceQueue.length && group.length < 3) {
+        const d = this.entranceQueue.shift();
+        if (this.dancers.includes(d)) group.push(d);
+      }
+      if (group.length) this.cine = { targets: group, t: 0, blend: 0, pos: new THREE.Vector3(), look: new THREE.Vector3(), hold: 0 };
+    }
+    const c = this.cine;
+    if (!c) return;
+    c.t += dt;
+    c.targets = c.targets.filter(d => this.dancers.includes(d) && d.state !== 'sucked');
+    if (!c.targets.length || this.tornadoState.active) { c.ending = true; }
+    const stillEntering = c.targets.some(d => d.state === 'enter');
+    if (!stillEntering) c.hold += dt;
+    if (c.hold > 0.7) c.ending = true;
+    const target = c.ending ? 0 : 1;
+    c.blend += (target - c.blend) * Math.min(1, dt * (c.ending ? 2.2 : 3.0));
+    if (c.ending && c.blend < 0.02) { this.cine = null; return; }
+
+    // encuadre: centro de los protagonistas, cámara delante (lado de la cámara) y algo elevada
+    const look = c.look.set(0, 0, 0);
+    for (const d of c.targets) look.add(d.root.position);
+    look.multiplyScalar(1 / Math.max(1, c.targets.length));
+    look.y += 1.1;
+    const spread = c.targets.length > 1 ? 1.8 : 0;
+    // dirección desde el centro de la pista hacia el protagonista; cámara al otro lado (dentro de la pista)
+    const ed = this.arena.detail.entranceDir;
+    const tx = -ed.z, tz = ed.x;
+    // cámara dentro de la pista, desplazada a un lado para no quedar detrás de un poste de la puerta
+    // cámara fuera, de lado, para ver la cola y la puerta sin un poste delante
+    c.pos.set(
+      look.x + ed.x * 1.2 - tx * (8.0 + spread),
+      look.y + 6.4,
+      look.z + ed.z * 1.2 - tz * (8.0 + spread)
+    );
+  }
+
   // ---- ACCIONES DE REGALOS ----
 
   applyGold(user) {
@@ -309,7 +488,8 @@ export class DancerManager {
 
   applyGiant(user) {
     const { dancer } = this.spawnOrGet(user);
-    dancer.targetScale = 2.15;
+    dancer.giftScale = 2.15;
+    dancer.targetScale = Math.max(dancer.targetScale || 1, 2.15);
     dancer.hopBoost = 1.6;
     const p = dancer.root.position;
     this.parts.burst(p.x, 2.2, p.z, 40, { color: [0xff9b42, 0xffd23f, 0xff5c93], speed: 8.5, size: 0.48, life: 1.4, shape: 1, up: 5 });
@@ -402,8 +582,86 @@ export class DancerManager {
   }
 
   // ---- EL TORNADO GIGANTE DE TORNADO LIMPIEZA ----
-  triggerTornado() {
+
+  ensureDancer(user) {
+    const key = String(user).toLowerCase();
+    if (this.byUser.has(key)) return this.byUser.get(key);
+    const res = this.spawnOrGet(user);
+    return res && res.dancer ? res.dancer : this.byUser.get(key);
+  }
+
+  crownChampion(user, rounds) {
+    const d = this.ensureDancer(user);
+    if (!d) return null;
+    if (d.state === 'enter') { d.state = 'dance'; }
+    d.isChampion = true;
+    d.champRounds = rounds;
+    if (!d.crown) {
+      const crown = makeCrown();
+      crown.position.y = d.kind === 'tornado' ? (d.model.userData.h || 1.45) + 0.22 : 2.02;
+      d.model.add(crown);
+      d.crown = crown;
+    }
+    const base = d.giftScale || 1;
+    const grow = Math.min(3.8, base + rounds * 0.58);
+    d.targetScale = grow;
+    d.popT = 0.55;
+    d.hopBoost = 1.6;
+    if (d.tag) {
+      d.tag.el.classList.add('champ');
+      d.tag.el.classList.remove('saved-hint');
+      let badge = d.tag.el.querySelector('.tag-crown');
+      if (!badge) {
+        badge = document.createElement('div');
+        badge.className = 'tag-crown';
+        d.tag.el.appendChild(badge);
+      }
+      badge.textContent = '👑 REY/REINA DE LA PISTA · CRECE x' + rounds;
+    }
+    this.parts.burst(d.root.position.x, 1.8, d.root.position.z, 42, { color: [0xffd23f, 0xfff3a8, 0xffffff, 0xff8fe0], speed: 7, size: 0.42, life: 1.3, shape: 1, up: 4.5 });
+    this.rings.spawn(d.root.position.x, d.root.position.z, 0.6, 4.2, 0xffd23f, 0.9, 0.95, 0.16);
+    return d;
+  }
+
+  clearChampionMarks(exceptKey = null) {
+    for (const d of this.dancers) {
+      if (exceptKey && d.key === exceptKey) continue;
+      if (!d.isChampion) continue;
+      d.isChampion = false;
+      d.champRounds = 0;
+      if (d.crown && !d.isGold) { d.model.remove(d.crown); d.crown = null; }
+      if (d.tag) {
+        d.tag.el.classList.remove('champ');
+        const badge = d.tag.el.querySelector('.tag-crown');
+        if (badge) badge.remove();
+      }
+      d.giftScale = 1;
+      if (!d.isGold) d.targetScale = 1;
+      else d.targetScale = 1;
+    }
+  }
+
+  setSavedHint(user) {
+    const key = user ? String(user).toLowerCase() : null;
+    for (const d of this.dancers) {
+      if (!d.tag) continue;
+      const on = key && d.key === key;
+      d.tag.el.classList.toggle('saved-hint', !!on);
+      let hint = d.tag.el.querySelector('.tag-save');
+      if (on) {
+        if (!hint) {
+          hint = document.createElement('div');
+          hint.className = 'tag-save';
+          d.tag.el.insertBefore(hint, d.tag.el.firstChild);
+        }
+        hint.textContent = '⬇ ¡Este se salva!';
+      } else if (hint) hint.remove();
+    }
+  }
+
+  triggerTornado(survivorUser = null) {
     if (this.tornadoState.active) return false;
+    this.survivorKey = survivorUser ? String(survivorUser).toLowerCase() : null;
     this.tornadoState = { active: true, t: 0, dur: 7.5, x: 0, z: -1, R: 1.8 };
     this.tornado.group.visible = true;
     this.tornado.ring.visible = true;
@@ -417,7 +675,14 @@ export class DancerManager {
     this.weddingTimer = 0; this.arena.setWedding(false); this.weddingPair = null;
     this.singTimer = 0; this.arena.setSing(false); this.singer = null;
 
+    this.entranceQueue.length = 0;
     for (const d of this.dancers) {
+      if (this.survivorKey && d.key === this.survivorKey) {
+        d.state = 'dance';
+        d.saved = true;
+        continue;
+      }
+      d.saved = false;
       d.state = 'sucked';
       d.stateT = 0;
       d.suckAngle = Math.atan2(d.root.position.z, d.root.position.x);
@@ -450,9 +715,46 @@ export class DancerManager {
     }
   }
 
+  _updateWaiting(dt, t) {
+    if (!this.queueSlots) return;
+    const rectW = this.tagsContainer.clientWidth || 1080;
+    const rectH = this.tagsContainer.clientHeight || 1920;
+    for (const w of this.waiting) {
+      const slot = this.queueSlots[Math.min(w.slot, this.queueSlots.length - 1)];
+      const sway = Math.sin(t * 0.6 + w.phase) * 0.12;
+      const ddx = slot.x - w.root.position.x, ddz = slot.z - w.root.position.z;
+      w.root.position.x += ddx * Math.min(1, dt * 2.2);
+      w.root.position.z += ddz * Math.min(1, dt * 2.2);
+      const moving = Math.hypot(ddx, ddz) > 0.08;
+      void sway;
+      w.root.position.y = moving ? Math.abs(Math.sin(t * 8 + w.phase)) * 0.14 : Math.abs(Math.sin(t * 2.2 + w.phase)) * 0.05;
+      // miran hacia la puerta (hacia -z) con pequeños giros de impaciencia
+      const gpw = this.arena.detail.gatePos;
+      w.root.rotation.y = Math.atan2(gpw.x - w.root.position.x, gpw.z - w.root.position.z) + Math.sin(t * 0.9 + w.phase) * 0.25;
+      w.root.rotation.z = Math.sin(t * 2.2 + w.phase) * 0.05;
+      const sc = w.baseScale * Math.min(1, w.root.scale.x / w.baseScale + dt * 2);
+      w.root.scale.setScalar(sc);
+      if (w.kind === 'tornado') this._animTornadoChar(w.model, t * 0.6, w.phase, false);
+      else animCharacter(w.model, t * 0.8 + w.phase, 0.6, '', 0.2);
+      if (w.tag) {
+        this._proj.set(w.root.position.x, w.root.position.y + w.headOffset + 0.3, w.root.position.z);
+        this._proj.project(this.camera);
+        if (this._proj.z > 1) w.tag.el.style.opacity = '0';
+        else {
+          const sx = (this._proj.x * 0.5 + 0.5) * rectW;
+          const sy = (-this._proj.y * 0.5 + 0.5) * rectH;
+          w.tag.el.style.opacity = '0.92';
+          w.tag.el.style.transform = `translate3d(${sx.toFixed(1)}px, ${sy.toFixed(1)}px, 0) translate(-50%, -100%)`;
+        }
+      }
+    }
+  }
+
   update(dt, t) {
     this.parts.update(dt);
     this.rings.update(dt);
+    this._updateCine(dt);
+    this._updateWaiting(dt, t);
 
     // Temporizadores de Banda, Boda y Cantante
     if (this.bandTimer > 0) {
@@ -530,8 +832,22 @@ export class DancerManager {
         this.tornado.ring.visible = false;
         this.tornado.glow.visible = false;
         this.tornado.bits.visible = false;
-        // Vacía cualquier resto que quedara
-        while (this.dancers.length > 0) this._removeDancer(this.dancers[0]);
+        // Vacía a todos menos al que se salva
+        for (let i = this.dancers.length - 1; i >= 0; i--) {
+          const dd = this.dancers[i];
+          if (this.survivorKey && dd.key === this.survivorKey) continue;
+          this._removeDancer(dd);
+        }
+        const saved = this.survivorKey ? this.byUser.get(this.survivorKey) : null;
+        if (saved) {
+          saved.state = 'dance';
+          saved.saved = true;
+          saved.root.position.y = 0;
+          saved.radius = 1.6;
+          saved.angle = Math.PI * 0.5;
+          saved.root.position.x = 0;
+          saved.root.position.z = 1.6;
+        }
       }
     }
 
@@ -541,12 +857,37 @@ export class DancerManager {
     const rectH = this.tagsContainer.clientHeight || 1920;
 
     for (const d of this.dancers) {
-      d.curScale += (d.targetScale - d.curScale) * Math.min(1, dt * 7);
-      const sc = d.baseScale * d.curScale;
+      d.curScale += (d.targetScale - d.curScale) * Math.min(1, dt * 4.2);
+      let pop = 1;
+      if (d.popT > 0) {
+        d.popT = Math.max(0, d.popT - dt);
+        pop = 1 + Math.sin((1 - d.popT / 0.55) * Math.PI) * 0.18;
+      }
+      const sc = d.baseScale * d.curScale * pop;
       d.root.scale.setScalar(sc);
       d.hopBoost = Math.max(0, d.hopBoost - dt * 1.8);
 
-      if (d.state === 'sucked') {
+      if (d.state === 'enter') {
+        d.stateT += dt;
+        const u = Math.min(1, d.stateT / d.enterDur);
+        const e = u < 0.5 ? 2 * u * u : 1 - Math.pow(-2 * u + 2, 2) / 2;
+        const prev = this._tmpA.copy(d.root.position);
+        this._pathPoint(d.path, e, this._tmpB);
+        const dx = this._tmpB.x - prev.x, dz = this._tmpB.z - prev.z;
+        d.root.position.set(this._tmpB.x, Math.abs(Math.sin(d.stateT * 9 + d.phase)) * 0.16, this._tmpB.z);
+        if (dx * dx + dz * dz > 1e-6) {
+          const want = Math.atan2(dx, dz);
+          let diff = want - d.root.rotation.y; diff = Math.atan2(Math.sin(diff), Math.cos(diff));
+          d.root.rotation.y += diff * Math.min(1, dt * 8);
+        }
+        d.root.rotation.z = Math.sin(d.stateT * 9 + d.phase) * 0.06;
+        if (u >= 1) {
+          d.state = 'dance';
+          d.hopBoost = 1.2;
+          if (d.tag) d.tag.el.classList.remove('donor');
+          this.parts.burst(d.root.position.x, 1.4, d.root.position.z, 20, { color: CONFETTI_COLS, speed: 6, size: 0.34, life: 1.0, shape: 1, up: 4 });
+        }
+      } else if (d.state === 'sucked') {
         d.stateT += dt;
         const activeT = Math.max(0, d.stateT - d.suckDelay);
         if (activeT <= 0) {
@@ -642,7 +983,9 @@ export class DancerManager {
           const sx = (this._proj.x * 0.5 + 0.5) * rectW;
           const sy = (-this._proj.y * 0.5 + 0.5) * rectH;
           d.tag.el.style.opacity = '1';
-          d.tag.el.style.transform = `translate3d(${sx.toFixed(1)}px, ${sy.toFixed(1)}px, 0) translate(-50%, -100%)`;
+          const half = (d.tag.el.offsetWidth || 80) / 2;
+          const cx = Math.max(half + 8, Math.min(rectW - half - 8, sx));
+          d.tag.el.style.transform = `translate3d(${cx.toFixed(1)}px, ${sy.toFixed(1)}px, 0) translate(-50%, -100%)`;
         }
       }
     }

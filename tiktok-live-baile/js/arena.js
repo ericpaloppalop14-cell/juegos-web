@@ -2,6 +2,7 @@
 // Reutiliza la estética toon, bordes cian/rosa neón, Saturnino sonriente con lunas, planetas, donuts y bola disco.
 import * as THREE from 'three';
 import { toon, mesh, outline } from '../reused/racers/gfx.js';
+import { buildStageDetail } from './stage-detail.js';
 
 function addKawaiiFace(parent, y, z, scale = 1, anims = []) {
   const f = new THREE.Group();
@@ -155,8 +156,9 @@ export function buildArena(scene) {
   const floorTex = makeFloorTexture();
   const floorMat = new THREE.MeshStandardMaterial({
     map: floorTex,
-    roughness: 0.28,
-    metalness: 0.22,
+    roughness: 0.16,
+    metalness: 0.42,
+    envMapIntensity: 0.9,
     emissive: new THREE.Color('#2a1258'),
     emissiveMap: floorTex,
     emissiveIntensity: 0.75
@@ -199,116 +201,7 @@ export function buildArena(scene) {
   outerRing.position.y = -0.2;
   root.add(outerRing);
 
-  // 3. Escenario VIP elevado al fondo (z = -10.8)
-  const stage = new THREE.Group();
-  stage.position.set(0, 0, -10.6);
-  root.add(stage);
-
-  const stageDeck = mesh(
-    new THREE.BoxGeometry(10.4, 1.35, 4.8),
-    toon('#3a1b78', { emissive: '#5828a8', ei: 0.45 }),
-    stage, [0, 0.675, 0]
-  );
-  outline(stageDeck, '#7ff5ff', 1.02);
-
-  // Borde LED frontal del escenario
-  const stageStrip = mesh(
-    new THREE.BoxGeometry(10.5, 0.24, 0.22),
-    toon('#ff8fe0', { emissive: '#ff8fe0', ei: 1.0 }),
-    stage, [0, 1.25, 2.42]
-  );
-  // Escalones frontales
-  mesh(new THREE.BoxGeometry(3.8, 0.45, 0.9), toon('#6e3cc9', { emissive: '#7ff5ff', ei: 0.35 }), stage, [0, 0.22, 2.8]);
-  mesh(new THREE.BoxGeometry(3.4, 0.45, 0.7), toon('#8450e0', { emissive: '#ff8fe0', ei: 0.35 }), stage, [0, 0.67, 2.55]);
-
-  // Arco neón del escenario
-  const arch = mesh(
-    new THREE.TorusGeometry(5.1, 0.28, 12, 40, Math.PI),
-    toon('#7ff5ff', { emissive: '#7ff5ff', ei: 0.9 }),
-    stage, [0, 1.35, -0.4]
-  );
-  const archInner = mesh(
-    new THREE.TorusGeometry(4.55, 0.16, 10, 36, Math.PI),
-    toon('#ff8fe0', { emissive: '#ff8fe0', ei: 0.95 }),
-    stage, [0, 1.35, -0.35]
-  );
-
-  // Altavoces laterales que laten con el ritmo
-  const speakers = [];
-  for (const s of [-1, 1]) {
-    const spk = new THREE.Group();
-    spk.position.set(s * 4.5, 1.35, 0.8);
-    spk.rotation.y = -s * 0.28;
-    stage.add(spk);
-    mesh(new THREE.BoxGeometry(1.7, 3.1, 1.5), toon('#211044', { emissive: '#381a72', ei: 0.3 }), spk, [0, 1.55, 0]);
-    const cone1 = mesh(new THREE.CylinderGeometry(0.58, 0.36, 0.22, 18), toon('#ff8fe0', { emissive: '#ff8fe0', ei: 0.65 }), spk, [0, 0.95, 0.75], [Math.PI / 2, 0, 0]);
-    const cone2 = mesh(new THREE.CylinderGeometry(0.42, 0.25, 0.22, 18), toon('#7ff5ff', { emissive: '#7ff5ff', ei: 0.75 }), spk, [0, 2.25, 0.75], [Math.PI / 2, 0, 0]);
-    speakers.push(spk, cone1, cone2);
-  }
-
-  // Micrófono luminoso para la acción "Cantar"
-  const micGroup = new THREE.Group();
-  micGroup.position.set(0, 1.35, 1.35);
-  stage.add(micGroup);
-  mesh(new THREE.CylinderGeometry(0.32, 0.38, 0.1, 16), toon('#ffd23f', { emissive: '#ffd23f', ei: 0.5 }), micGroup, [0, 0.05, 0]);
-  mesh(new THREE.CylinderGeometry(0.05, 0.05, 1.65, 10), toon('#e2dcff'), micGroup, [0, 0.88, 0]);
-  const micHead = mesh(new THREE.SphereGeometry(0.18, 12, 10), toon('#7ff5ff', { emissive: '#7ff5ff', ei: 0.95 }), micGroup, [0, 1.75, 0.08]);
-
-  // Foco exclusivo de cantante (solo visible durante "cantar")
-  const singBeam = new THREE.Mesh(
-    new THREE.ConeGeometry(2.3, 12, 20, 1, true),
-    new THREE.MeshBasicMaterial({ color: '#7ff5ff', transparent: true, opacity: 0.22, depthWrite: false, side: THREE.DoubleSide })
-  );
-  singBeam.position.set(0, 7.2, 1.0);
-  singBeam.visible = false;
-  stage.add(singBeam);
-
-  // 4. Instrumentos y láseres de "La Banda" (en el escenario)
-  const bandProps = new THREE.Group();
-  bandProps.position.set(0, 1.35, -0.35);
-  bandProps.visible = false;
-  stage.add(bandProps);
-
-  // Batería neón al centro-fondo
-  const drums = new THREE.Group();
-  drums.position.set(0, 0, -0.6);
-  bandProps.add(drums);
-  mesh(new THREE.CylinderGeometry(0.68, 0.68, 0.55, 18), toon('#ff5c93', { emissive: '#ff5c93', ei: 0.5 }), drums, [0, 0.68, 0], [Math.PI / 2, 0, 0]);
-  mesh(new THREE.CylinderGeometry(0.38, 0.38, 0.4, 14), toon('#ffd23f', { emissive: '#ffd23f', ei: 0.4 }), drums, [-0.65, 1.05, 0.1]);
-  mesh(new THREE.CylinderGeometry(0.38, 0.38, 0.4, 14), toon('#7ff5ff', { emissive: '#7ff5ff', ei: 0.4 }), drums, [0.65, 1.05, 0.1]);
-  mesh(new THREE.CylinderGeometry(0.55, 0.55, 0.04, 16), toon('#ffe875', { emissive: '#ffe875', ei: 0.7 }), drums, [-1.05, 1.55, 0.15], [0.18, 0, 0.15]);
-  mesh(new THREE.CylinderGeometry(0.55, 0.55, 0.04, 16), toon('#ffe875', { emissive: '#ffe875', ei: 0.7 }), drums, [1.05, 1.55, 0.15], [0.18, 0, -0.15]);
-
-  // Teclado sintetizador izquierda
-  const synth = new THREE.Group();
-  synth.position.set(-2.5, 0, 0.25);
-  synth.rotation.y = 0.28;
-  bandProps.add(synth);
-  mesh(new THREE.BoxGeometry(1.75, 0.18, 0.65), toon('#7ff5ff', { emissive: '#7ff5ff', ei: 0.6 }), synth, [0, 1.0, 0]);
-  mesh(new THREE.BoxGeometry(1.55, 0.06, 0.36), toon('#ffffff'), synth, [0, 1.11, 0.08]);
-  mesh(new THREE.BoxGeometry(0.14, 1.0, 0.5), toon('#3a1b78'), synth, [-0.65, 0.5, 0]);
-  mesh(new THREE.BoxGeometry(0.14, 1.0, 0.5), toon('#3a1b78'), synth, [0.65, 0.5, 0]);
-
-  // Guitarra eléctrica / ampli derecha
-  const amp = new THREE.Group();
-  amp.position.set(2.5, 0, 0.25);
-  amp.rotation.y = -0.28;
-  bandProps.add(amp);
-  mesh(new THREE.BoxGeometry(1.3, 1.25, 0.8), toon('#c57aff', { emissive: '#c57aff', ei: 0.5 }), amp, [0, 0.62, 0]);
-  mesh(new THREE.CylinderGeometry(0.45, 0.45, 0.1, 16), toon('#ffd23f', { emissive: '#ffd23f', ei: 0.6 }), amp, [0, 0.62, 0.41], [Math.PI / 2, 0, 0]);
-
-  // Láseres de concierto
-  const lasers = [];
-  const laserCols = ['#7ff5ff', '#ff8fe0', '#ffd23f', '#5cff9d'];
-  for (let i = 0; i < 4; i++) {
-    const beam = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.05, 0.22, 22, 8, 1, true),
-      new THREE.MeshBasicMaterial({ color: laserCols[i], transparent: true, opacity: 0.45, depthWrite: false, side: THREE.DoubleSide })
-    );
-    beam.position.set(-3.3 + i * 2.2, 4.8, -0.4);
-    bandProps.add(beam);
-    lasers.push(beam);
-  }
+  // 3-4. Escenario detallado: ver js/stage-detail.js (se añade al final)
 
   // 5. Arco de Boda en el centro de la pista (oculto hasta que llegue el regalo "boda")
   const weddingGroup = new THREE.Group();
@@ -431,12 +324,6 @@ export function buildArena(scene) {
     const beat = Math.pow(Math.max(0, Math.sin(t * 2.1 * Math.PI)), 4);
     floorMat.emissiveIntensity = 0.65 + beat * 0.42;
     outerRing.rotation.z = t * 0.25;
-    stageStrip.material.emissiveIntensity = 0.75 + beat * 0.6;
-    arch.material.emissiveIntensity = 0.7 + beat * 0.5;
-    archInner.material.emissiveIntensity = 0.75 + beat * 0.5;
-    for (let i = 0; i < speakers.length; i++) {
-      if (i % 3 === 0) speakers[i].scale.set(1 + beat * 0.05, 1 + beat * 0.08, 1 + beat * 0.05);
-    }
     discoBall.rotation.y = t * 0.95;
     discoBall.rotation.x = Math.sin(t * 0.5) * 0.15;
 
@@ -463,14 +350,6 @@ export function buildArena(scene) {
       else { f.g.rotation.y = Math.sin(t * 0.4 + f.phase) * 0.35; }
     }
 
-    // Láseres de la banda
-    bandProps.visible = bandActive;
-    if (bandActive) {
-      for (let i = 0; i < lasers.length; i++) {
-        lasers[i].rotation.z = Math.sin(t * 2.8 + i * 1.5) * 0.55;
-        lasers[i].rotation.x = 0.32 + Math.cos(t * 2.1 + i) * 0.2;
-      }
-    }
 
     // Arco de boda sube/baja suavemente
     if (weddingActive) {
@@ -483,17 +362,18 @@ export function buildArena(scene) {
       if (weddingGroup.position.y < -5.8) weddingGroup.visible = false;
     }
 
-    singBeam.visible = singActive;
-    micHead.scale.setScalar(singActive ? 1.2 + beat * 0.3 : 1);
   });
 
+  const detail = buildStageDetail(scene, root, anims);
+
   return {
+    detail,
     root,
     FLOOR_R,
     stagePos: new THREE.Vector3(0, 1.35, -10.6),
-    setBand(on) { bandActive = !!on; },
+    setBand(on) { bandActive = !!on; detail.setBand(on); },
     setWedding(on) { weddingActive = !!on; },
-    setSing(on) { singActive = !!on; },
+    setSing(on) { singActive = !!on; detail.setSing(on); },
     update(t) { for (const fn of anims) fn(t); }
   };
 }

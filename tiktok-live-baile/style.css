@@ -583,3 +583,120 @@ html, body {
   15% { opacity: 1; transform: translate(var(--dx, 0px), -40px) scale(1.05); }
   100% { opacity: 0; transform: translate(var(--dx2, 8px), -245px) scale(0.85); }
 }
+
+.dancer-tag.waiting .tag-pill { border-color: rgba(255, 216, 107, 0.55); background: rgba(30, 16, 8, 0.78); color: #ffe9b8; font-size: 9px; padding: 1px 6px 1px 2px; }
+.dancer-tag.waiting .tag-av { width: 12px; height: 12px; font-size: 8px; }
+.dancer-tag.donor .tag-pill { border-color: #ffe875; background: rgba(120, 30, 70, 0.9); box-shadow: 0 0 14px rgba(255, 232, 117, 0.8); transform: scale(1.15); }
+
+
+/* Cartel de cómo se juega */
+#howto {
+  position: absolute;
+  top: 214px;
+  left: 8px;
+  right: 8px;
+  z-index: 10;
+  display: grid;
+  grid-template-columns: 1fr 1.15fr 1fr;
+  gap: 5px;
+  pointer-events: none;
+}
+.howto-step {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  background: rgba(16, 6, 40, 0.88);
+  border: 2px solid #ffe875;
+  border-radius: 12px;
+  padding: 4px 6px;
+  min-height: 42px;
+  box-shadow: 0 3px 12px rgba(0,0,0,0.4);
+}
+.howto-step b {
+  flex: 0 0 22px;
+  height: 22px;
+  border-radius: 50%;
+  background: #ffe875;
+  color: #2a1248;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 13px;
+}
+.howto-step span {
+  font-size: clamp(9px, 2.05vw, 12px);
+  font-weight: 700;
+  line-height: 1.15;
+  color: #fff;
+}
+.howto-step em { font-style: normal; color: #7ff5ff; }
+
+#tutorial-rot {
+  position: absolute;
+  top: 266px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 10;
+  max-width: 92%;
+  background: rgba(254, 44, 85, 0.92);
+  border: 1.6px solid #ffe875;
+  border-radius: 999px;
+  padding: 3px 12px;
+  font-size: clamp(10px, 2.2vw, 13px);
+  font-weight: 700;
+  white-space: nowrap;
+  pointer-events: none;
+  box-shadow: 0 3px 10px rgba(0,0,0,0.35);
+}
+
+#leaderboard { top: 292px; }
+#winning-line {
+  font-size: 11px;
+  font-weight: 800;
+  color: #fff6c8;
+  text-align: center;
+  line-height: 1.2;
+  margin-bottom: 2px;
+}
+
+.dancer-tag.champ .tag-pill {
+  border-color: #ffd23f;
+  background: rgba(78, 46, 4, 0.92);
+  color: #ffe98a;
+}
+.tag-crown {
+  margin-top: 2px;
+  background: linear-gradient(90deg, #ffb703, #ffe875);
+  color: #3a2200;
+  font-size: 9px;
+  font-weight: 800;
+  border-radius: 999px;
+  padding: 1px 6px;
+  white-space: nowrap;
+}
+.tag-save {
+  background: #fe2c55;
+  color: white;
+  font-size: 11px;
+  font-weight: 800;
+  border-radius: 999px;
+  padding: 2px 7px;
+  white-space: nowrap;
+  animation: dangerPulse 0.55s infinite alternate;
+}
+.dancer-tag.saved-hint .tag-pill {
+  border-color: #fe2c55;
+  box-shadow: 0 0 12px rgba(254, 44, 85, 0.9);
+}
+
+#leaderboard {
+  top: 300px;
+  right: 8px;
+  left: auto;
+  width: 168px;
+  min-width: 0;
+  max-width: 168px;
+}
+#winning-line { font-size: 10.5px; }
+.lb-save { color: #7dffb0; font-weight: 800; }
+#tutorial-rot { top: 264px; }
