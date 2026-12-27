@@ -807,20 +807,78 @@ export function buildStageDetail(scene, root, anims, opts = {}) {
     ez * (FLOOR_R + 1.35) + tz * 1.45 * bSide
   );
   group.add(bouncer);
-  const bLight = new THREE.PointLight('#ffe6b0', 18, 9, 1.6);
+  const bLight = new THREE.PointLight('#ffe6b0', 6, 8, 1.8);
   bLight.position.set(0, 3.2, 1.4);
   bouncer.add(bLight);
 
-  const suit = new THREE.MeshStandardMaterial({ color: '#2a2a34', roughness: 0.38, metalness: 0.22 });
-  const suitHi = new THREE.MeshStandardMaterial({ color: '#2a2a32', roughness: 0.35, metalness: 0.25 });
-  const shirt = new THREE.MeshStandardMaterial({ color: '#f4f1ea', roughness: 0.55 });
-  const tieM = new THREE.MeshStandardMaterial({ color: '#111114', roughness: 0.4 });
-  const skin = new THREE.MeshStandardMaterial({ color: '#e0a06a', roughness: 0.55 });
-  const hairM = new THREE.MeshStandardMaterial({ color: '#ff2bd6', roughness: 0.4, emissive: '#7a1068', emissiveIntensity: 0.35 });
-  const hair2 = new THREE.MeshStandardMaterial({ color: '#ffe14a', roughness: 0.35, emissive: '#8a6a00', emissiveIntensity: 0.25 });
-  const glass = new THREE.MeshStandardMaterial({ color: '#050508', roughness: 0.15, metalness: 0.7 });
-  const goldM = new THREE.MeshStandardMaterial({ color: '#ffd24a', roughness: 0.25, metalness: 0.85, emissive: '#6a4a00', emissiveIntensity: 0.25 });
-  const shoe = new THREE.MeshStandardMaterial({ color: '#0b0b0e', roughness: 0.3, metalness: 0.4 });
+
+  // ---- materiales PBR ----
+  const suit = new THREE.MeshPhysicalMaterial({ color: '#16161c', roughness: 0.84, metalness: 0.04, sheen: 0.55, sheenRoughness: 0.65, sheenColor: new THREE.Color('#6a6a80'), clearcoat: 0.08, clearcoatRoughness: 0.6 });
+  const suitHi = new THREE.MeshPhysicalMaterial({ color: '#1c1c24', roughness: 0.80, metalness: 0.04, sheen: 0.6, sheenRoughness: 0.6, sheenColor: new THREE.Color('#787890') });
+  const lapelM = new THREE.MeshPhysicalMaterial({ color: '#101016', roughness: 0.32, metalness: 0.08, clearcoat: 0.45, clearcoatRoughness: 0.35 });
+  const shirt = new THREE.MeshStandardMaterial({ color: '#f7f4ee', roughness: 0.80 });
+  const tieM = new THREE.MeshPhysicalMaterial({ color: '#121216', roughness: 0.38, metalness: 0.05, sheen: 0.8, sheenColor: new THREE.Color('#555566') });
+  const skin = new THREE.MeshPhysicalMaterial({ color: '#d99562', roughness: 0.48, metalness: 0.0, sheen: 0.18, sheenColor: new THREE.Color('#ffb08a'), clearcoat: 0.04, clearcoatRoughness: 0.7 });
+  const stubbleM = new THREE.MeshStandardMaterial({ color: '#8a5a3c', roughness: 0.85 });
+  const browM = new THREE.MeshStandardMaterial({ color: '#2a160e', roughness: 0.7 });
+  const lipM = new THREE.MeshStandardMaterial({ color: '#9a4a3c', roughness: 0.45 });
+  const hairM = new THREE.MeshStandardMaterial({ color: '#ff2bd6', roughness: 0.42, emissive: '#7a1068', emissiveIntensity: 0.28 });
+  const hair2 = new THREE.MeshStandardMaterial({ color: '#ffe14a', roughness: 0.38, emissive: '#8a6a00', emissiveIntensity: 0.2 });
+  const glass = new THREE.MeshPhysicalMaterial({ color: '#07070c', roughness: 0.04, metalness: 0.15, clearcoat: 1, clearcoatRoughness: 0.03, reflectivity: 1, envMapIntensity: 1.8 });
+  const frameM = new THREE.MeshStandardMaterial({ color: '#0a0a0e', roughness: 0.28, metalness: 0.55 });
+  const goldM = new THREE.MeshPhysicalMaterial({ color: '#ffd24a', roughness: 0.24, metalness: 1, clearcoat: 0.4, clearcoatRoughness: 0.15, envMapIntensity: 1.6 });
+  const shoe = new THREE.MeshPhysicalMaterial({ color: '#0a0a0d', roughness: 0.42, metalness: 0.22, clearcoat: 1, clearcoatRoughness: 0.08, envMapIntensity: 1.5 });
+  const soleM = new THREE.MeshStandardMaterial({ color: '#1a120e', roughness: 0.7 });
+  const btnM = new THREE.MeshStandardMaterial({ color: '#2a2a32', roughness: 0.35, metalness: 0.4 });
+  const pocketM = new THREE.MeshStandardMaterial({ color: '#ff4fa3', roughness: 0.55 });
+  const cableM = new THREE.MeshStandardMaterial({ color: '#1a1a1e', roughness: 0.45, metalness: 0.2 });
+
+
+  function makeNormal(kind) {
+    const n = 128;
+    const c = document.createElement('canvas');
+    c.width = c.height = n;
+    const g = c.getContext('2d');
+    const img = g.createImageData(n, n);
+    const h = new Float32Array(n * n);
+    for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) {
+      let v = 0.5;
+      if (kind === 'weave') v = 0.5 + 0.16 * Math.sin(x * 0.85) * Math.sin(y * 0.85) + 0.05 * Math.sin((x + y) * 1.7);
+      else if (kind === 'skin') v = 0.5 + 0.07 * Math.sin(x * 1.6 + y * 0.5) * Math.sin(y * 1.8) + (((x * 13 + y * 7) % 17) / 17) * 0.04;
+      else {
+        v = 0.5 + 0.08 * Math.sin(x * 0.35 + Math.sin(y * 0.18));
+        if ((x + y * 3) % 29 === 0) v -= 0.22;
+      }
+      h[y * n + x] = v;
+    }
+    for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) {
+      const l = h[y * n + ((x - 1 + n) % n)];
+      const rr = h[y * n + ((x + 1) % n)];
+      const d = h[((y - 1 + n) % n) * n + x];
+      const u = h[((y + 1) % n) * n + x];
+      const nx = l - rr, ny = d - u, nz = 1;
+      const len = Math.hypot(nx, ny, nz) || 1;
+      const i = (y * n + x) * 4;
+      img.data[i] = (nx / len * 0.5 + 0.5) * 255;
+      img.data[i + 1] = (ny / len * 0.5 + 0.5) * 255;
+      img.data[i + 2] = (nz / len * 0.5 + 0.5) * 255;
+      img.data[i + 3] = 255;
+    }
+    g.putImageData(img, 0, 0);
+    const tex = new THREE.CanvasTexture(c);
+    tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+    tex.repeat.set(3, 3);
+    return tex;
+  }
+  const nWeave = makeNormal('weave');
+  const nSkin = makeNormal('skin');
+  const nMetal = makeNormal('metal');
+  suit.normalMap = nWeave; suit.normalScale = new THREE.Vector2(0.38, 0.38);
+  suitHi.normalMap = nWeave; suitHi.normalScale = new THREE.Vector2(0.32, 0.32);
+  shirt.normalMap = nWeave; shirt.normalScale = new THREE.Vector2(0.22, 0.22);
+  skin.normalMap = nSkin; skin.normalScale = new THREE.Vector2(0.18, 0.18);
+  goldM.normalMap = nMetal; goldM.normalScale = new THREE.Vector2(0.16, 0.16);
+  shoe.normalMap = nMetal; shoe.normalScale = new THREE.Vector2(0.12, 0.12);
 
   function mesh(geo, mat, parent, pos, rot, scl) {
     const m = new THREE.Mesh(geo, mat);
@@ -831,63 +889,237 @@ export function buildStageDetail(scene, root, anims, opts = {}) {
     parent.add(m);
     return m;
   }
-  // piernas enormes
-  const legL = new THREE.Group(); legL.position.set(-0.28, 0.72, 0); bouncer.add(legL);
-  const legR = new THREE.Group(); legR.position.set(0.28, 0.72, 0); bouncer.add(legR);
-  mesh(new THREE.CapsuleGeometry(0.2, 0.55, 4, 8), suit, legL, [0, -0.32, 0]);
-  mesh(new THREE.CapsuleGeometry(0.2, 0.55, 4, 8), suit, legR, [0, -0.32, 0]);
-  mesh(new THREE.BoxGeometry(0.34, 0.16, 0.52), shoe, legL, [0, -0.7, 0.08]);
-  mesh(new THREE.BoxGeometry(0.34, 0.16, 0.52), shoe, legR, [0, -0.7, 0.08]);
+  function lathe(pts, seg = 28) {
+    return new THREE.LatheGeometry(pts.map((p) => new THREE.Vector2(p[0], p[1])), seg);
+  }
 
-  const torso = new THREE.Group(); torso.position.y = 0.78; bouncer.add(torso);
-  mesh(new THREE.SphereGeometry(0.72, 16, 12), suit, torso, [0, 0.62, 0], null, [1.15, 1.05, 0.85]);
-  mesh(new THREE.SphereGeometry(0.42, 12, 10), suitHi, torso, [-0.38, 0.78, 0.28], null, [1.1, 0.9, 0.8]);
-  mesh(new THREE.SphereGeometry(0.42, 12, 10), suitHi, torso, [0.38, 0.78, 0.28], null, [1.1, 0.9, 0.8]);
-  mesh(new THREE.BoxGeometry(0.28, 0.7, 0.08), shirt, torso, [0, 0.62, 0.58]);
-  mesh(new THREE.BoxGeometry(0.1, 0.55, 0.05), tieM, torso, [0, 0.55, 0.64]);
-  // cadenas de oro
-  mesh(new THREE.TorusGeometry(0.28, 0.045, 8, 18), goldM, torso, [0, 0.95, 0.42], [1.15, 0, 0]);
-  mesh(new THREE.TorusGeometry(0.36, 0.04, 8, 18), goldM, torso, [0, 0.82, 0.46], [1.2, 0, 0]);
-  mesh(new THREE.SphereGeometry(0.09, 8, 8), goldM, torso, [0, 0.58, 0.62]);
+  // piernas con forma de pantalón
+  const legL = new THREE.Group(); legL.position.set(-0.26, 0.78, 0); bouncer.add(legL);
+  const legR = new THREE.Group(); legR.position.set(0.26, 0.78, 0); bouncer.add(legR);
+  const legGeo = lathe([
+    [0.02, -0.62], [0.16, -0.60], [0.175, -0.42], [0.20, -0.18], [0.23, 0.02], [0.22, 0.12], [0.02, 0.14]
+  ], 22);
+  mesh(legGeo, suit, legL);
+  mesh(legGeo, suit, legR);
+  // raya del pantalón
+  mesh(new THREE.BoxGeometry(0.018, 0.62, 0.012), suitHi, legL, [0, -0.28, 0.20]);
+  mesh(new THREE.BoxGeometry(0.018, 0.62, 0.012), suitHi, legR, [0, -0.28, 0.20]);
+  // zapatos de piel con brillo
+  for (const leg of [legL, legR]) {
+    mesh(new THREE.SphereGeometry(0.17, 18, 12), shoe, leg, [0, -0.68, 0.10], null, [1.05, 0.55, 1.55]);
+    mesh(new THREE.SphereGeometry(0.13, 14, 10), shoe, leg, [0, -0.66, 0.28], null, [1.05, 0.48, 0.9]);
+    mesh(new THREE.BoxGeometry(0.34, 0.045, 0.58), soleM, leg, [0, -0.76, 0.12]);
+    mesh(new THREE.BoxGeometry(0.16, 0.03, 0.05), frameM, leg, [0, -0.60, 0.16]);
+  }
 
-  const armL = new THREE.Group(); armL.position.set(-0.78, 1.15, 0); torso.add(armL);
-  const armR = new THREE.Group(); armR.position.set(0.78, 1.15, 0); torso.add(armR);
-  mesh(new THREE.SphereGeometry(0.34, 12, 10), suit, armL, [0, 0.02, 0], null, [1.15, 1, 1]);
-  mesh(new THREE.SphereGeometry(0.34, 12, 10), suit, armR, [0, 0.02, 0], null, [1.15, 1, 1]);
-  mesh(new THREE.CapsuleGeometry(0.24, 0.55, 4, 8), suit, armL, [0, -0.42, 0]);
-  mesh(new THREE.CapsuleGeometry(0.24, 0.55, 4, 8), suit, armR, [0, -0.42, 0]);
-  const handL = mesh(new THREE.SphereGeometry(0.2, 10, 8), skin, armL, [0, -0.86, 0.04]);
-  const handR = mesh(new THREE.SphereGeometry(0.2, 10, 8), skin, armR, [0, -0.86, 0.04]);
-  // pulgar del pulgar arriba, oculto salvo gesto
-  const thumb = mesh(new THREE.CapsuleGeometry(0.11, 0.34, 4, 8), skin, handR, [0.0, 0.34, 0.12]);
+  const torso = new THREE.Group(); torso.position.y = 0.82; bouncer.add(torso);
+  // torso musculoso: pecho ancho, cintura algo más estrecha
+  const bodyGeo = lathe([
+    [0.02, 0.02], [0.42, 0.04], [0.50, 0.16], [0.56, 0.38], [0.62, 0.62], [0.66, 0.86], [0.58, 1.08], [0.40, 1.22], [0.22, 1.30], [0.02, 1.32]
+  ], 32);
+  mesh(bodyGeo, suit, torso, [0, 0, 0], null, [1.12, 1, 0.82]);
+  // pectorales marcados bajo la chaqueta
+  mesh(new THREE.SphereGeometry(0.30, 20, 14), suitHi, torso, [-0.26, 0.86, 0.34], null, [1.15, 0.85, 0.62]);
+  mesh(new THREE.SphereGeometry(0.30, 20, 14), suitHi, torso, [0.26, 0.86, 0.34], null, [1.15, 0.85, 0.62]);
+  // hombros
+  mesh(new THREE.SphereGeometry(0.30, 18, 14), suit, torso, [-0.62, 1.08, 0.0], null, [1.15, 0.85, 0.95]);
+  mesh(new THREE.SphereGeometry(0.30, 18, 14), suit, torso, [0.62, 1.08, 0.0], null, [1.15, 0.85, 0.95]);
+  // cuello
+  mesh(new THREE.CylinderGeometry(0.16, 0.20, 0.28, 18), skin, torso, [0, 1.38, 0.02]);
+  mesh(new THREE.SphereGeometry(0.18, 14, 10), skin, torso, [0, 1.28, 0.04], null, [1.15, 0.55, 0.9]);
+
+  // camisa, cuello y corbata
+  mesh(new THREE.SphereGeometry(0.22, 16, 12), shirt, torso, [0, 0.78, 0.46], null, [0.72, 1.35, 0.28]);
+  mesh(new THREE.BoxGeometry(0.16, 0.10, 0.04), shirt, torso, [-0.10, 1.22, 0.30], [0.2, 0.4, 0.5]);
+  mesh(new THREE.BoxGeometry(0.16, 0.10, 0.04), shirt, torso, [0.10, 1.22, 0.30], [0.2, -0.4, -0.5]);
+  mesh(new THREE.BoxGeometry(0.09, 0.10, 0.05), tieM, torso, [0, 1.16, 0.40]);
+  const tieBlade = mesh(new THREE.CylinderGeometry(0.045, 0.075, 0.62, 8), tieM, torso, [0, 0.78, 0.50]);
+  tieBlade.scale.z = 0.45;
+  mesh(new THREE.ConeGeometry(0.075, 0.12, 8), tieM, torso, [0, 0.42, 0.50], [Math.PI, 0, 0], [1, 1, 0.45]);
+
+  // solapas satinadas
+  mesh(new THREE.BoxGeometry(0.16, 0.62, 0.035), lapelM, torso, [-0.18, 0.86, 0.50], [0.05, 0.15, 0.42]);
+  mesh(new THREE.BoxGeometry(0.16, 0.62, 0.035), lapelM, torso, [0.18, 0.86, 0.50], [0.05, -0.15, -0.42]);
+  // botones
+  mesh(new THREE.CylinderGeometry(0.035, 0.035, 0.02, 12), btnM, torso, [0.16, 0.52, 0.52], [Math.PI / 2, 0, 0]);
+  mesh(new THREE.CylinderGeometry(0.035, 0.035, 0.02, 12), btnM, torso, [0.17, 0.34, 0.50], [Math.PI / 2, 0, 0]);
+  // bolsillo y pañuelo rosa
+  mesh(new THREE.BoxGeometry(0.20, 0.035, 0.02), lapelM, torso, [-0.34, 0.78, 0.50]);
+  mesh(new THREE.ConeGeometry(0.07, 0.14, 4), pocketM, torso, [-0.34, 0.86, 0.52], [0, Math.PI / 4, 0]);
+  // pliegues de tela
+  mesh(new THREE.TorusGeometry(0.22, 0.018, 6, 16, Math.PI * 0.9), suitHi, torso, [-0.28, 0.42, 0.40], [1.2, 0.4, 0.3]);
+  mesh(new THREE.TorusGeometry(0.22, 0.018, 6, 16, Math.PI * 0.9), suitHi, torso, [0.30, 0.40, 0.38], [1.2, -0.4, -0.2]);
+  mesh(new THREE.CapsuleGeometry(0.018, 0.28, 3, 6), suitHi, torso, [-0.42, 0.55, 0.28], [0.2, 0, 0.5]);
+  mesh(new THREE.CapsuleGeometry(0.018, 0.28, 3, 6), suitHi, torso, [0.44, 0.52, 0.26], [0.15, 0, -0.45]);
+
+  // cadenas de oro con eslabones
+  function chain(radius, y, z, tilt, n, linkR) {
+    const g = new THREE.Group();
+    g.position.set(0, y, z);
+    g.rotation.x = tilt;
+    torso.add(g);
+    for (let i = 0; i < n; i++) {
+      const a = Math.PI * 0.12 + (i / (n - 1)) * Math.PI * 0.76;
+      const x = Math.cos(a) * radius;
+      const yy = -Math.sin(a) * radius * 0.72;
+      const link = mesh(new THREE.TorusGeometry(linkR, linkR * 0.32, 6, 10), goldM, g, [x, yy, 0]);
+      link.rotation.y = (i % 2) * Math.PI / 2;
+      link.rotation.z = a;
+    }
+    return g;
+  }
+  const chainA = chain(0.30, 1.12, 0.30, 0.55, 14, 0.045);
+  const chainB = chain(0.38, 1.00, 0.34, 0.7, 16, 0.040);
+  mesh(new THREE.SphereGeometry(0.07, 12, 10), goldM, torso, [0, 0.62, 0.54]);
+  mesh(new THREE.TorusGeometry(0.045, 0.012, 6, 10), goldM, torso, [0, 0.70, 0.52], [0.4, 0, 0]);
+
+  function buildArm(side) {
+    const arm = new THREE.Group();
+    arm.position.set(side * 0.74, 1.08, 0);
+    torso.add(arm);
+    // deltoides
+    mesh(new THREE.SphereGeometry(0.30, 18, 14), suit, arm, [side * 0.02, 0.02, 0], null, [1.2, 1.05, 1.05]);
+    // bíceps y tríceps
+    mesh(new THREE.CapsuleGeometry(0.22, 0.34, 6, 14), suit, arm, [0, -0.36, 0.02], null, [1.15, 1, 1.05]);
+    mesh(new THREE.SphereGeometry(0.20, 14, 12), suitHi, arm, [side * 0.10, -0.32, 0.08], null, [0.9, 1.15, 0.85]);
+    // antebrazo
+    mesh(new THREE.CapsuleGeometry(0.17, 0.30, 6, 14), suit, arm, [0, -0.78, 0.03], null, [1.05, 1, 1]);
+    // puño de la manga
+    mesh(new THREE.CylinderGeometry(0.175, 0.185, 0.10, 16), lapelM, arm, [0, -0.98, 0.03]);
+    // mano con dedos
+    const hand = new THREE.Group();
+    hand.position.set(0, -1.12, 0.05);
+    arm.add(hand);
+    mesh(new THREE.SphereGeometry(0.15, 14, 10), skin, hand, [0, 0, 0], null, [1.05, 0.85, 0.72]);
+    for (let f = 0; f < 4; f++) {
+      const fx = (f - 1.5) * 0.062;
+      mesh(new THREE.CapsuleGeometry(0.032, 0.11, 3, 8), skin, hand, [fx, -0.14, 0.02], [0.25, 0, 0]);
+    }
+    const th = mesh(new THREE.CapsuleGeometry(0.038, 0.10, 3, 8), skin, hand, [side * 0.13, -0.04, 0.06], [0.4, 0, side * 0.9]);
+    hand.userData.thumbSide = th;
+    return { arm, hand };
+  }
+  const left = buildArm(-1);
+  const right = buildArm(1);
+  const armL = left.arm;
+  const armR = right.arm;
+  const handL = left.hand;
+  const handR = right.hand;
+  // pulgar del gesto, visible solo al aprobar
+  const thumb = mesh(new THREE.CapsuleGeometry(0.09, 0.30, 4, 8), skin, handR, [0.0, 0.28, 0.12]);
   thumb.rotation.z = -0.15;
   thumb.visible = false;
 
-  // lista
+  // lista con clip
   const clip = new THREE.Group();
-  clip.position.set(0.05, -0.7, 0.22);
+  clip.position.set(0.02, -1.02, 0.22);
   armL.add(clip);
-  mesh(new THREE.BoxGeometry(0.42, 0.55, 0.04), new THREE.MeshStandardMaterial({ color: '#f7f1d8', roughness: 0.7 }), clip, [0, 0, 0]);
-  mesh(new THREE.BoxGeometry(0.16, 0.06, 0.05), goldM, clip, [0, 0.26, 0.02]);
+  mesh(new THREE.BoxGeometry(0.40, 0.52, 0.025), new THREE.MeshStandardMaterial({ color: '#5a3a22', roughness: 0.6 }), clip, [0, 0, -0.012]);
+  mesh(new THREE.BoxGeometry(0.36, 0.46, 0.02), new THREE.MeshStandardMaterial({ color: '#f7f1d8', roughness: 0.75 }), clip, [0, -0.01, 0.012]);
+  mesh(new THREE.BoxGeometry(0.14, 0.05, 0.04), goldM, clip, [0, 0.24, 0.03]);
+  for (let i = 0; i < 4; i++) mesh(new THREE.BoxGeometry(0.24, 0.012, 0.006), browM, clip, [0, 0.12 - i * 0.08, 0.026]);
 
-  const head = new THREE.Group(); head.position.set(0, 1.55, 0); torso.add(head);
-  mesh(new THREE.SphereGeometry(0.46, 16, 12), skin, head, [0, 0.28, 0], null, [1.05, 1, 0.95]);
-  // gafas
-  mesh(new THREE.BoxGeometry(0.34, 0.16, 0.08), glass, head, [-0.18, 0.32, 0.4]);
-  mesh(new THREE.BoxGeometry(0.34, 0.16, 0.08), glass, head, [0.18, 0.32, 0.4]);
-  mesh(new THREE.BoxGeometry(0.12, 0.05, 0.05), glass, head, [0, 0.34, 0.42]);
-  // pinganillo
-  mesh(new THREE.SphereGeometry(0.07, 8, 8), glass, head, [0.46, 0.28, 0.02]);
-  mesh(new THREE.TorusGeometry(0.08, 0.018, 6, 10), glass, head, [0.42, 0.18, 0.12], [0.4, 0.6, 0]);
-  // mohawk extravagante
-  for (let i = 0; i < 7; i++) {
-    const spike = mesh(new THREE.ConeGeometry(0.11, 0.55 + (i % 2) * 0.18, 6), i % 2 ? hair2 : hairM, head, [0, 0.72, -0.28 + i * 0.1]);
-    spike.rotation.x = -0.35 + i * 0.08;
+  const head = new THREE.Group(); head.position.set(0, 1.52, 0); torso.add(head);
+  // cráneo y mandíbula
+  mesh(new THREE.SphereGeometry(0.40, 28, 20), skin, head, [0, 0.30, 0], null, [1.02, 1.08, 0.96]);
+  mesh(new THREE.SphereGeometry(0.30, 20, 14), skin, head, [0, 0.10, 0.06], null, [1.05, 0.72, 0.95]);
+  mesh(new THREE.SphereGeometry(0.16, 14, 10), skin, head, [0, 0.02, 0.22], null, [1.3, 0.7, 0.8]);
+  // pómulos
+  mesh(new THREE.SphereGeometry(0.12, 12, 10), skin, head, [-0.24, 0.22, 0.26], null, [1, 0.7, 0.6]);
+  mesh(new THREE.SphereGeometry(0.12, 12, 10), skin, head, [0.24, 0.22, 0.26], null, [1, 0.7, 0.6]);
+  // nariz
+  mesh(new THREE.SphereGeometry(0.075, 12, 10), skin, head, [0, 0.24, 0.40], null, [0.85, 1.15, 1.05]);
+  mesh(new THREE.SphereGeometry(0.045, 10, 8), skin, head, [-0.045, 0.20, 0.42]);
+  mesh(new THREE.SphereGeometry(0.045, 10, 8), skin, head, [0.045, 0.20, 0.42]);
+  // orejas
+  for (const s of [-1, 1]) {
+    mesh(new THREE.SphereGeometry(0.09, 12, 10), skin, head, [s * 0.40, 0.28, 0.0], null, [0.45, 1.15, 0.75]);
+    mesh(new THREE.SphereGeometry(0.045, 8, 8), stubbleM, head, [s * 0.42, 0.28, 0.02], null, [0.4, 0.8, 0.5]);
   }
-  mesh(new THREE.SphereGeometry(0.16, 8, 8), hairM, head, [-0.28, 0.62, 0.05]);
-  mesh(new THREE.SphereGeometry(0.16, 8, 8), hair2, head, [0.3, 0.6, 0.02]);
-  // sonrisa
-  mesh(new THREE.TorusGeometry(0.12, 0.025, 6, 10, Math.PI), new THREE.MeshStandardMaterial({ color: '#6a2a22' }), head, [0, 0.12, 0.42], [0.2, 0, Math.PI]);
+  // cejas por encima de las gafas
+  mesh(new THREE.CapsuleGeometry(0.028, 0.16, 3, 8), browM, head, [-0.16, 0.46, 0.34], [0, 0, 1.25]);
+  mesh(new THREE.CapsuleGeometry(0.028, 0.16, 3, 8), browM, head, [0.16, 0.46, 0.34], [0, 0, -1.25]);
+  // barba de tres días
+  mesh(new THREE.SphereGeometry(0.30, 18, 12), stubbleM, head, [0, 0.10, 0.08], null, [1.02, 0.62, 0.92]);
+  // boca
+  const mouth = mesh(new THREE.TorusGeometry(0.10, 0.018, 6, 12, Math.PI), lipM, head, [0, 0.10, 0.36], [0.3, 0, Math.PI]);
+  mesh(new THREE.SphereGeometry(0.035, 8, 6), lipM, head, [0, 0.14, 0.37], null, [1.6, 0.45, 0.5]);
+
+  // gafas reflectantes
+  const lensL = mesh(new THREE.SphereGeometry(0.15, 18, 12), glass, head, [-0.16, 0.34, 0.36], null, [1.15, 0.72, 0.38]);
+  const lensR = mesh(new THREE.SphereGeometry(0.15, 18, 12), glass, head, [0.16, 0.34, 0.36], null, [1.15, 0.72, 0.38]);
+  mesh(new THREE.BoxGeometry(0.10, 0.03, 0.03), frameM, head, [0, 0.36, 0.40]);
+  mesh(new THREE.TorusGeometry(0.155, 0.016, 6, 18), frameM, head, [-0.16, 0.34, 0.37], [0, 0, 0], [1.15, 0.72, 1]);
+  mesh(new THREE.TorusGeometry(0.155, 0.016, 6, 18), frameM, head, [0.16, 0.34, 0.37], [0, 0, 0], [1.15, 0.72, 1]);
+  mesh(new THREE.CapsuleGeometry(0.014, 0.22, 3, 6), frameM, head, [-0.34, 0.36, 0.18], [1.35, 0, 0.2]);
+  mesh(new THREE.CapsuleGeometry(0.014, 0.22, 3, 6), frameM, head, [0.34, 0.36, 0.18], [1.35, 0, -0.2]);
+
+  // pinganillo con cable en espiral
+  mesh(new THREE.SphereGeometry(0.055, 12, 10), frameM, head, [0.42, 0.30, 0.02]);
+  mesh(new THREE.SphereGeometry(0.03, 8, 8), goldM, head, [0.45, 0.30, 0.02]);
+  const coilPts = [];
+  for (let i = 0; i <= 48; i++) {
+    const k = i / 48;
+    const a = k * Math.PI * 8;
+    coilPts.push(new THREE.Vector3(0.43 + Math.cos(a) * 0.035, 0.24 - k * 0.55, 0.0 + Math.sin(a) * 0.035 - k * 0.04));
+  }
+  const coil = new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(coilPts), 64, 0.012, 5, false), cableM);
+  coil.castShadow = true;
+  head.add(coil);
+
+  // mohawk con mechones
+  for (let i = 0; i < 9; i++) {
+    const h = 0.48 + (i % 3) * 0.12;
+    const spike = mesh(new THREE.ConeGeometry(0.075, h, 8), i % 2 ? hair2 : hairM, head, [0, 0.70 + h * 0.15, -0.30 + i * 0.075]);
+    spike.rotation.x = -0.45 + i * 0.09;
+    for (let s = -1; s <= 1; s += 2) {
+      const strand = mesh(new THREE.ConeGeometry(0.028, h * 0.72, 5), i % 2 ? hairM : hair2, head, [s * 0.045, 0.66 + h * 0.1, -0.30 + i * 0.075]);
+      strand.rotation.x = spike.rotation.x;
+      strand.rotation.z = s * 0.28;
+    }
+  }
+  mesh(new THREE.SphereGeometry(0.13, 12, 10), hairM, head, [-0.26, 0.60, 0.02], null, [0.7, 0.55, 1.1]);
+  mesh(new THREE.SphereGeometry(0.13, 12, 10), hair2, head, [0.28, 0.58, 0.0], null, [0.7, 0.55, 1.1]);
+
+
+  const mohawk = new THREE.Group();
+  head.add(mohawk);
+  for (const ch of [...head.children]) {
+    if (ch !== mohawk && ch.geometry && ch.geometry.type === 'ConeGeometry') mohawk.add(ch);
+  }
+
+  // sombra de contacto
+  const bShadow = new THREE.Mesh(
+    new THREE.CircleGeometry(0.85, 24).rotateX(-Math.PI / 2),
+    new THREE.MeshBasicMaterial({ color: '#000000', transparent: true, opacity: 0.38, depthWrite: false })
+  );
+  bShadow.position.y = 0.015;
+  bShadow.scale.set(1.15, 1, 0.85);
+  bouncer.add(bShadow);
+
+
+  const postShadowMat = new THREE.MeshBasicMaterial({ color: '#000000', transparent: true, opacity: 0.32, depthWrite: false });
+  const postShadowGeo = new THREE.CircleGeometry(0.28, 16).rotateX(-Math.PI / 2);
+  group.updateWorldMatrix(true, true);
+  const addPostShadow = (obj, lx, lz) => {
+    const wp = new THREE.Vector3(lx, 0, lz);
+    obj.localToWorld(wp);
+    const sh = new THREE.Mesh(postShadowGeo, postShadowMat);
+    sh.position.set(wp.x, 0.02, wp.z);
+    group.add(sh);
+  };
+  addPostShadow(gate, -1.9, 0);
+  addPostShadow(gate, 1.9, 0);
+  for (const sideSign of [-1, 1]) {
+    for (let i = 0; i < 5; i++) {
+      const rr = FLOOR_R + 2.5 + sideSign * 1.35;
+      const side = 0.7 - i * 1.25;
+      const sh = new THREE.Mesh(postShadowGeo, postShadowMat);
+      sh.position.set(ex * rr + tx * side, 0.02, ez * rr + tz * side);
+      sh.scale.setScalar(0.7);
+      group.add(sh);
+    }
+  }
 
   bouncer.scale.setScalar(1.12);
   const faceGate = new THREE.Vector3(ex * (FLOOR_R + 1.0), 0, ez * (FLOOR_R + 1.0));
@@ -916,45 +1148,85 @@ export function buildStageDetail(scene, root, anims, opts = {}) {
     open: 0,
     queue: 0,
     reactT: 0,
+    hitStop: 0,
+    burst: false,
     admitted: false
   };
   let lastAnimT = 0;
 
+  const armGoalL = new THREE.Euler();
+  const armGoalR = new THREE.Euler();
+  let armPrimed = false;
   function setArms(mode, k, t) {
     thumb.visible = false;
     clip.visible = true;
     if (mode === 'cross') {
-      armL.rotation.set(-1.15, 0.2, 0.85);
-      armR.rotation.set(-1.15, -0.2, -0.85);
+      armGoalL.set(-1.15, 0.2, 0.85);
+      armGoalR.set(-1.15, -0.2, -0.85);
     } else if (mode === 'list') {
-      armL.rotation.set(-1.35, 0.4, 0.35);
-      armR.rotation.set(-0.2, 0, -0.15);
+      armGoalL.set(-1.35, 0.4, 0.35);
+      armGoalR.set(-0.2, 0, -0.15);
       head.rotation.x = 0.35;
     } else if (mode === 'flex') {
-      armL.rotation.set(-0.2, 0, 1.7 + Math.sin(t * 8) * 0.08);
-      armR.rotation.set(-0.2, 0, -1.7 - Math.sin(t * 8) * 0.08);
+      armGoalL.set(-0.2, 0, 1.7 + Math.sin(t * 8) * 0.08);
+      armGoalR.set(-0.2, 0, -1.7 - Math.sin(t * 8) * 0.08);
     } else if (mode === 'thumb') {
-      armL.rotation.set(-1.0, 0.2, 0.7);
-      armR.rotation.set(-2.7, 0.15, -0.15);
+      armGoalL.set(-1.0, 0.2, 0.7);
+      armGoalR.set(-2.7, 0.15, -0.15);
       thumb.visible = true;
     } else if (mode === 'open') {
-      armL.rotation.set(-0.4, 0, 0.4);
-      armR.rotation.set(-1.6, -0.8, -1.1);
+      armGoalL.set(-0.4, 0, 0.4);
+      armGoalR.set(-1.6, -0.8, -1.1);
     } else {
-      armL.rotation.set(0.15, 0, 0.25);
-      armR.rotation.set(0.15, 0, -0.25);
+      armGoalL.set(0.15, 0, 0.25);
+      armGoalR.set(0.15, 0, -0.25);
     }
     void k;
   }
+  function followArms(dt) {
+    if (!armPrimed) {
+      armL.rotation.copy(armGoalL);
+      armR.rotation.copy(armGoalR);
+      armPrimed = true;
+      return;
+    }
+    const a = 1 - Math.exp(-dt * 9);
+    const h = 1 - Math.exp(-dt * 5.2);
+    armL.rotation.x += (armGoalL.x - armL.rotation.x) * a;
+    armL.rotation.y += (armGoalL.y - armL.rotation.y) * a;
+    armL.rotation.z += (armGoalL.z - armL.rotation.z) * a;
+    armR.rotation.x += (armGoalR.x - armR.rotation.x) * a;
+    armR.rotation.y += (armGoalR.y - armR.rotation.y) * a;
+    armR.rotation.z += (armGoalR.z - armR.rotation.z) * a;
+    handR.rotation.x += (((armGoalR.x - armR.rotation.x) * 0.35) - handR.rotation.x) * h;
+    handR.rotation.z += (((armGoalR.z - armR.rotation.z) * 0.25) - handR.rotation.z) * h;
+    handL.rotation.x += (((armGoalL.x - armL.rotation.x) * 0.3) - handL.rotation.x) * h;
+  }
+
+  const spring = { mohawk: 0, mohawkV: 0, chain: 0, chainV: 0, tie: 0, tieV: 0, coil: 0, coilV: 0 };
+  function springTo(st, key, target, dt, stiff, damp) {
+    const v = key + 'V';
+    st[v] += (target - st[key]) * stiff * dt;
+    st[v] *= Math.exp(-damp * dt);
+    st[key] += st[v] * dt;
+  }
+  const lookLocal = new THREE.Vector3();
 
   function updateBouncer(t) {
-    const dt = Math.min(0.05, Math.max(0, t - lastAnimT || 0.016));
+    let dt = Math.min(0.05, Math.max(0, t - lastAnimT || 0.016));
     lastAnimT = t;
+    if (bouncerState.hitStop > 0) {
+      bouncerState.hitStop -= dt;
+      dt = 0;
+    }
     bouncerState.t += dt;
     bouncerState.idleT += dt;
     head.rotation.x += (0 - head.rotation.x) * Math.min(1, dt * 4);
-    torso.position.y = 0.78 + Math.sin(t * 2.2) * 0.025;
+    const breath = Math.sin(t * 2.2);
+    torso.position.y = 0.82 + breath * 0.018;
     torso.rotation.z = Math.sin(t * 1.4) * 0.03;
+    const squash = bouncerState.reactT > 1.9 ? 0.965 : 1;
+    torso.scale.set(1 + breath * 0.012, (1 + breath * 0.02) * squash, 1 + breath * 0.01);
 
     if (bouncerState.reactT > 0 && bouncerState.mode === 'idle') {
       bouncerState.reactT -= dt;
@@ -990,6 +1262,35 @@ export function buildStageDetail(scene, root, anims, opts = {}) {
         else { bouncerState.mode = 'idle'; bouncerState.t = 0; }
       }
     }
+    followArms(Math.max(dt, 0.0001));
+
+    let wantYaw = Math.sin(t * 0.7) * 0.18;
+    if (bouncerApi.lookTarget) {
+      lookLocal.copy(bouncerApi.lookTarget);
+      bouncer.worldToLocal(lookLocal);
+      wantYaw = THREE.MathUtils.clamp(Math.atan2(lookLocal.x, lookLocal.z), -0.7, 0.7);
+    }
+    if (bouncerState.mode !== 'check') {
+      head.rotation.y += (wantYaw - head.rotation.y) * Math.min(1, Math.max(dt, 0.016) * 3.2);
+    }
+
+    const smile = (bouncerState.mode === 'thumb' || bouncerState.mode === 'hold' || bouncerState.reactT > 0) ? 1.28 : 1;
+    mouth.scale.x += (smile - mouth.scale.x) * Math.min(1, Math.max(dt, 0.016) * 6);
+    mouth.scale.y += (smile - mouth.scale.y) * Math.min(1, Math.max(dt, 0.016) * 6);
+
+    const drive = Math.sin(t * 2.2) * 0.05 + torso.rotation.z * 0.8 + (bouncerState.reactT > 0 ? Math.sin(t * 10) * 0.08 : 0);
+    const sdt = Math.max(dt, 0.001);
+    springTo(spring, 'mohawk', drive * 0.9, sdt, 38, 7);
+    springTo(spring, 'chain', -drive * 0.7, sdt, 32, 6);
+    springTo(spring, 'tie', drive * 0.55, sdt, 28, 6.5);
+    springTo(spring, 'coil', -drive * 1.1, sdt, 26, 5.5);
+    mohawk.rotation.z = spring.mohawk;
+    mohawk.rotation.x = spring.mohawk * 0.35;
+    chainA.rotation.z = spring.chain;
+    chainB.rotation.z = spring.chain * 1.15;
+    tieBlade.rotation.z = spring.tie;
+    coil.rotation.z = spring.coil;
+
     // abre hacia fuera, girando sobre el poste
     barrier.rotation.y = bouncerState.open * 1.55; // abre hacia el lado visible de la cámara
   }
@@ -1011,7 +1312,9 @@ export function buildStageDetail(scene, root, anims, opts = {}) {
         bouncerState.t = 0;
       }
     },
-    react() { bouncerState.reactT = 2.2; },
+    react() { bouncerState.reactT = 2.2; bouncerState.hitStop = 0.05; bouncerState.burst = true; },
+    consumeBurst() { const b = !!bouncerState.burst; bouncerState.burst = false; return b; },
+    lookTarget: null,
     state: bouncerState,
     group: bouncer
   };

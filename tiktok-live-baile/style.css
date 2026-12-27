@@ -718,3 +718,28 @@ html, body {
 #howto { top: 196px; }
 #tutorial-rot { display: none !important; }
 #leaderboard { top: 238px; }
+
+/* cta moved: a la derecha para no tapar al portero, por encima de la caja de comentarios */
+#cta-bar {
+  left: auto;
+  right: 12px;
+  bottom: 168px;
+  transform: none;
+  animation: ctaFloatRight 2.4s ease-in-out infinite;
+  white-space: nowrap;
+  font-size: clamp(10px, 2vw, 13px);
+  padding: 6px 12px;
+}
+@keyframes ctaFloatRight { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-4px); } }
+#stage-frame::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  z-index: 6;
+  background: radial-gradient(ellipse at 50% 42%, transparent 58%, rgba(6, 2, 16, 0.26) 100%);
+}
+#howto, #leaderboard, .gift-card, #status-row {
+  backdrop-filter: blur(6px);
+  -webkit-backdrop-filter: blur(6px);
+}

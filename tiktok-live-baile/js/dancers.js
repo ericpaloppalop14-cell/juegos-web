@@ -461,8 +461,8 @@ export class DancerManager {
     look.copy(gp);
     if (this.arena.detail.bouncer) look.lerp(this.arena.detail.bouncer.group.position, 0.45);
     look.y = 1.7;
-    c.pos.set(-12.0, 6.8, 15.6);
-    look.set(-6.0, 1.5, 11.3);
+    c.pos.set(-14.2, 6.4, 13.6);
+    look.set(-6.2, 1.5, 11.2);
   }
 
   // ---- ACCIONES DE REGALOS ----
@@ -760,6 +760,15 @@ export class DancerManager {
     this.parts.update(dt);
     this.rings.update(dt);
     this._updateCine(dt);
+    const bncLook = this.arena.detail && this.arena.detail.bouncer;
+    if (bncLook) {
+      const entering = this.dancers.find(x => x.state === 'enter');
+      bncLook.lookTarget = entering ? entering.root.position : null;
+      if (bncLook.consumeBurst && bncLook.consumeBurst()) {
+        const bp = bncLook.group.position;
+        this.parts.burst(bp.x, 2.4, bp.z, 22, { color: [0xffd23f, 0xfff3a8, 0xff4fa3, 0xffffff], speed: 6, size: 0.32, life: 0.9, shape: 1, up: 3.2 });
+      }
+    }
     this._updateWaiting(dt, t);
 
     // Temporizadores de Banda, Boda y Cantante

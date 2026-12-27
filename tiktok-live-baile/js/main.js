@@ -245,6 +245,9 @@ centerGlow.position.set(0, 6, 2);
 scene.add(centerGlow);
 
 const camera = new THREE.PerspectiveCamera(54, 9 / 16, 0.2, 240);
+let eventShake = 0;
+let fovKick = 0;
+let tornadoWas = false;
 const widePos = new THREE.Vector3(), wideLook = new THREE.Vector3(), camLook = new THREE.Vector3();
 camera.position.set(0, 16.5, 22.8);
 camera.lookAt(0, 2.2, -3.5);
@@ -429,11 +432,11 @@ function handleLiveEvent(ev) {
     switch (act.id) {
       case 'unirse': dancers.requestJoin(ev.user); break;
       case 'dorado': dancers.applyGold(ev.user); break;
-      case 'gigante': dancers.applyGiant(ev.user); if (dancers.arena.detail.bouncer) dancers.arena.detail.bouncer.react(); break;
+      case 'gigante': dancers.applyGiant(ev.user); if (dancers.arena.detail.bouncer) dancers.arena.detail.bouncer.react(); eventShake = 0.16; break;
       case 'manteo': dancers.applyManteo(ev.user); break;
       case 'cantar': dancers.applySing(ev.user); break;
       case 'banda':
-        dancers.applyBand(ev.user); if (dancers.arena.detail.bouncer) dancers.arena.detail.bouncer.react();
+        dancers.applyBand(ev.user); if (dancers.arena.detail.bouncer) dancers.arena.detail.bouncer.react(); eventShake = 0.16;
         showToast(act.emoji, ev.user, '¡TRAJO A LA BANDA!', act.accent);
         break;
       case 'boda':
@@ -565,7 +568,15 @@ function tick(now) {
     if (roundLeft <= 0) launchTornado(null);
   }
 
-  const shake = dancers.tornadoState.active ? 0.28 : 0;
+  if (dancers.tornadoState.active && !tornadoWas) fovKick = 6;
+  tornadoWas = dancers.tornadoState.active;
+  fovKick += (0 - fovKick) * Math.min(1, dt * 3.2);
+  eventShake = Math.max(0, eventShake - dt * 0.7);
+  if (Math.abs(camera.fov - (54 + fovKick)) > 0.01) {
+    camera.fov = 54 + fovKick;
+    camera.updateProjectionMatrix();
+  }
+  const shake = (dancers.tornadoState.active ? 0.28 : 0) + eventShake;
   widePos.set(
     -6.2 + Math.sin(elapsed * 0.22) * 0.7 + (Math.random() - 0.5) * shake,
     13.2 + Math.sin(elapsed * 0.35) * 0.25 + (Math.random() - 0.5) * shake,
