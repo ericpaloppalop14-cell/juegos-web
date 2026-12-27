@@ -49,6 +49,42 @@ const timerEl = document.getElementById('tornado-timer');
 const countEl = document.getElementById('dancer-count');
 const leaderList = document.getElementById('leader-list');
 const toastEl = document.getElementById('gift-toast');
+
+const taptapBox = document.getElementById('taptap-box');
+const taptapNum = document.getElementById('taptap-num');
+const taptapFill = document.getElementById('taptap-fill');
+const eventBannerEl = document.getElementById('event-banner');
+
+let eventBannerTimer = null;
+function showEventBanner(text, accent = '#ffd23f', sec = 3.0) {
+  if (!eventBannerEl) return;
+  eventBannerEl.textContent = text;
+  eventBannerEl.style.borderColor = accent;
+  eventBannerEl.classList.add('show');
+  clearTimeout(eventBannerTimer);
+  eventBannerTimer = setTimeout(() => eventBannerEl.classList.remove('show'), sec * 1000);
+}
+
+const TAPTAP_GOAL = 200;
+let taptapCount = 0;
+function addTapTap(n) {
+  taptapCount += Math.max(1, n || 1);
+  if (taptapCount >= TAPTAP_GOAL) {
+    taptapCount = taptapCount % TAPTAP_GOAL;
+    if (taptapBox) {
+      taptapBox.classList.add('party');
+      setTimeout(() => taptapBox.classList.remove('party'), 2600);
+    }
+    dancers.triggerTapTapParty();
+    eventShake = Math.max(eventShake, 0.14);
+    if (audioUnlocked && !audioMuted) {
+      try { GameAudio.sfxPlay('boost'); } catch {}
+    }
+  }
+  if (taptapNum) taptapNum.textContent = `${taptapCount} / ${TAPTAP_GOAL}`;
+  if (taptapFill) taptapFill.style.width = `${Math.min(100, (taptapCount / TAPTAP_GOAL) * 100).toFixed(1)}%`;
+}
+
 const giftBannersEl = document.getElementById('tt-gift-banners');
 const chatFeedEl = document.getElementById('tt-chat-feed');
 const heartsLayer = document.getElementById('tt-hearts-layer');
@@ -249,6 +285,68 @@ let eventShake = 0;
 let fovKick = 0;
 let tornadoWas = false;
 const widePos = new THREE.Vector3(), wideLook = new THREE.Vector3(), camLook = new THREE.Vector3();
+
+// ---- Ambientes de luz por ronda ----
+const MOODS = [
+  { name: 'Neón Galaxia', hemiTop: new THREE.Color('#c4b4ff'), hemiBot: new THREE.Color('#2c1460'), rimA: new THREE.Color('#7ff5ff'), rimB: new THREE.Color('#ff8fe0'), center: new THREE.Color('#ffd23f'), fog: new THREE.Color('#1a0c3d') },
+  { name: 'Fuego Latino', hemiTop: new THREE.Color('#ffd0a8'), hemiBot: new THREE.Color('#4a1228'), rimA: new THREE.Color('#ff9b42'), rimB: new THREE.Color('#ff4fa3'), center: new THREE.Color('#ffe066'), fog: new THREE.Color('#2a0b24') },
+  { name: 'Cyber Cyan',   hemiTop: new THREE.Color('#a8f4ff'), hemiBot: new THREE.Color('#0c2248'), rimA: new THREE.Color('#3fe0b0'), rimB: new THREE.Color('#7ff5ff'), center: new THREE.Color('#c57aff'), fog: new THREE.Color('#0b1938') },
+  { name: 'Oro VIP',      hemiTop: new THREE.Color('#fff0c2'), hemiBot: new THREE.Color('#3a2010'), rimA: new THREE.Color('#ffd23f'), rimB: new THREE.Color('#ff8fe0'), center: new THREE.Color('#ffffff'), fog: new THREE.Color('#26152c') }
+];
+let moodIdx = 0;
+function setMood(idx, announce = false) {
+  moodIdx = ((idx % MOODS.length) + MOODS.length) % MOODS.length;
+  if (announce) showEventBanner(`🎨 Ambiente: ${MOODS[moodIdx].name}`, '#7ff5ff', 2.8);
+}
+
+// ---- Cámara directora automática (6 planos) ----
+const DIRECTOR_SHOTS = ['general', 'orbita', 'contrapicado', 'escenario', 'lider', 'entrada'];
+let directorShot = 0;
+let directorTimer = 0;
+const DIRECTOR_INTERVAL = 8.0;
+let miniEventTimer = 18.0; // primer mini-evento pronto para que nunca aburra
+const camPosCur = new THREE.Vector3(-6.2, 13.2, 18.0);
+const camLookCur = new THREE.Vector3(-3.2, 0.6, 1.4);
+let camPrimed = false;
+
+function computeDirectorTarget(shotIdx, t, outPos, outLook) {
+  const shot = DIRECTOR_SHOTS[shotIdx % DIRECTOR_SHOTS.length];
+  if (shot === 'orbita') {
+    const a = t * 0.24;
+    outPos.set(Math.sin(a) * 19.5, 11.4 + Math.sin(t * 0.4) * 0.6, Math.cos(a) * 17.5 + 2.0);
+    outLook.set(0, 1.4, -0.8);
+  } else if (shot === 'contrapicado') {
+    outPos.set(11.5 + Math.sin(t * 0.35) * 1.4, 4.6, 13.4 + Math.cos(t * 0.3) * 0.8);
+    outLook.set(-1.0, 2.2, -4.2);
+  } else if (shot === 'escenario') {
+    outPos.set(-11.2 + Math.sin(t * 0.28) * 1.2, 9.6, 11.6);
+    outLook.set(0.4, 2.8, -8.2);
+  } else if (shot === 'lider') {
+    const pred = predictedSurvivor();
+    const targetD = (pred && dancers.byUser.get(pred.user.toLowerCase())) || dancers.dancers.find(d => d.state === 'dance');
+    if (targetD && targetD.state !== 'sucked') {
+      const p = targetD.root.position;
+      const sc = Math.max(1, targetD.curScale || 1);
+      outPos.set(p.x + Math.sin(t * 0.6) * 4.5, 4.6 + sc * 0.9, p.z + 7.2 + sc * 1.4);
+      outLook.set(p.x, 1.2 * sc, p.z);
+    } else {
+      outPos.set(-6.2, 13.2, 18.0);
+      outLook.set(-3.2, 0.6, 1.4);
+    }
+  } else if (shot === 'entrada') {
+    outPos.set(-13.4 + Math.sin(t * 0.3) * 0.7, 8.2, 17.4);
+    outLook.set(-4.2, 1.6, 7.6);
+  } else {
+    // general
+    outPos.set(
+      -6.2 + Math.sin(t * 0.22) * 0.7,
+      13.2 + Math.sin(t * 0.35) * 0.25,
+      18.0 + Math.cos(t * 0.18) * 0.3
+    );
+    outLook.set(-3.2, 0.6, 1.4);
+  }
+}
+
 camera.position.set(0, 16.5, 22.8);
 camera.lookAt(0, 2.2, -3.5);
 
@@ -277,7 +375,8 @@ const dancers = new DancerManager({
   arena,
   tagsContainer: tagsLayer,
   maxDancers: cfg.maxDancers || 60,
-  onCountChange(n) { countEl.textContent = `🕺 ${n} / ${cfg.maxDancers || 60}`; }
+  onCountChange(n) { countEl.textContent = `🕺 ${n} / ${cfg.maxDancers || 60}`; },
+  onEventBanner: showEventBanner
 });
 countEl.textContent = `🕺 0 / ${cfg.maxDancers || 60}`;
 
@@ -430,19 +529,50 @@ function handleLiveEvent(ev) {
     if (dancers.tornadoState.active && act.id !== 'tornado') return;
 
     switch (act.id) {
-      case 'unirse': dancers.requestJoin(ev.user); break;
-      case 'dorado': dancers.applyGold(ev.user); break;
-      case 'gigante': dancers.applyGiant(ev.user); if (dancers.arena.detail.bouncer) dancers.arena.detail.bouncer.react(); eventShake = 0.16; break;
-      case 'manteo': dancers.applyManteo(ev.user); break;
-      case 'cantar': dancers.applySing(ev.user); break;
-      case 'banda':
-        dancers.applyBand(ev.user); if (dancers.arena.detail.bouncer) dancers.arena.detail.bouncer.react(); eventShake = 0.16;
+      case 'unirse': {
+        const res = dancers.requestJoin(ev.user);
+        if (res && !res.isNew) {
+          dancers.triggerTrick(res.dancer, cnt >= 3 ? 'backflip' : 'spin', { zoom: true, big: cnt >= 3, accent: act.accent });
+        }
+        break;
+      }
+      case 'dorado': {
+        const d = dancers.applyGold(ev.user);
+        dancers.triggerTrick(d, 'vippose', { zoom: true, big: true, accent: act.accent, label: `✨ ${ev.user} ¡TRAJE DORADO!` });
+        break;
+      }
+      case 'gigante': {
+        const d = dancers.applyGiant(ev.user);
+        dancers.triggerTrick(d, 'superjump', { zoom: true, big: true, accent: act.accent, label: `🚀 ${ev.user} ¡GIGANTE!` });
+        if (dancers.arena.detail.bouncer) dancers.arena.detail.bouncer.react();
+        eventShake = 0.16;
+        break;
+      }
+      case 'manteo': {
+        const d = dancers.applyManteo(ev.user);
+        dancers.triggerTrick(d, 'backflip', { zoom: true, big: true, accent: act.accent, label: `🙌 ${ev.user} ¡AL MANTEO!` });
+        break;
+      }
+      case 'cantar': {
+        const d = dancers.applySing(ev.user);
+        dancers.triggerTrick(d, 'vippose', { zoom: true, big: true, accent: act.accent, label: `🎤 ${ev.user} ¡A CANTAR!` });
+        break;
+      }
+      case 'banda': {
+        dancers.applyBand(ev.user);
+        const d = dancers.byUser.get(ev.user.toLowerCase());
+        if (d) dancers.triggerTrick(d, 'spin', { zoom: false, big: true, accent: act.accent });
+        if (dancers.arena.detail.bouncer) dancers.arena.detail.bouncer.react();
+        eventShake = 0.16;
         showToast(act.emoji, ev.user, '¡TRAJO A LA BANDA!', act.accent);
         break;
-      case 'boda':
-        dancers.applyWedding(ev.user);
+      }
+      case 'boda': {
+        const d = dancers.applyWedding(ev.user);
+        dancers.triggerTrick(d, 'kiss', { zoom: true, big: true, accent: act.accent, label: `💍 ${ev.user} ¡BODA VIP!` });
         showToast(act.emoji, ev.user, '¡BODA EN EL CENTRO!', act.accent);
         break;
+      }
       case 'tornado':
         launchTornado(ev.user);
         break;
@@ -453,11 +583,26 @@ function handleLiveEvent(ev) {
     }
   } else if (ev.type === 'comment') {
     dancers.showComment(ev.user, ev.text);
+    const txt = (ev.text || '').toLowerCase();
+    let cmdMove = null;
+    if (/voltereta|flip/.test(txt)) cmdMove = 'backflip';
+    else if (/salto|salta/.test(txt)) cmdMove = 'superjump';
+    else if (/giro/.test(txt)) cmdMove = 'spin';
+    else if (/\bola\b/.test(txt)) cmdMove = 'worm';
+    else if (/moonwalk/.test(txt)) cmdMove = 'moonwalk';
+    else if (/baila|baile|fuego|^1$|^2$/.test(txt)) cmdMove = 'spin';
+    if (cmdMove && !dancers.tornadoState.active) {
+      const target = dancers.byUser.get(ev.user.toLowerCase());
+      if (target) dancers.triggerTrick(target, cmdMove, { zoom: false, big: false });
+      else spawnLikeHearts(3);
+    }
     const lvl = 3 + (ev.user.length * 3) % 24;
     pushChatLine(`<span class="tt-lvl">💎${lvl}</span><span class="tt-chat-u">${esc(ev.user)}</span>${esc(ev.text)}`);
   } else if (ev.type === 'like') {
-    dancers.burstLikes(ev.count || 5);
-    spawnLikeHearts(ev.count || 5);
+    const cnt = ev.count || 5;
+    dancers.burstLikes(cnt);
+    spawnLikeHearts(cnt);
+    addTapTap(cnt);
   } else if (ev.type === 'join') {
     liveViewers += 1;
     if (ttViewersNum) ttViewersNum.textContent = String(liveViewers);
@@ -500,7 +645,11 @@ if (!SIM_ENABLED) {
     { label: '➕ 10 Bailarines', fn: () => { for (let i = 0; i < 10; i++) adapter.triggerAction('unirse'); } },
     { label: '💬 Comentario', fn: () => adapter.triggerComment() },
     { label: '❤️ Likes', fn: () => adapter.triggerLike() },
-    { label: '👋 Se unió', fn: () => adapter.triggerJoin() }
+    { label: '👋 Se unió', fn: () => adapter.triggerJoin() },
+    { label: '🎉 Fiesta Tap Tap', fn: () => addTapTap(TAPTAP_GOAL) },
+    { label: '⚔️ Mini-evento', fn: () => dancers.startMiniEvent() },
+    { label: '🎥 Cambiar plano', fn: () => { directorShot = (directorShot + 1) % DIRECTOR_SHOTS.length; directorTimer = 0; } },
+    { label: '🎨 Ambiente', fn: () => setMood(moodIdx + 1, true) }
   ];
   for (const eb of extraBtns) {
     const b = document.createElement('button');
@@ -529,6 +678,10 @@ window.__BAILE__ = {
   renderer,
   launchTornado,
   setRoundLeft(s) { roundLeft = s; },
+  setDirectorShot(i) { directorShot = ((i % DIRECTOR_SHOTS.length) + DIRECTOR_SHOTS.length) % DIRECTOR_SHOTS.length; directorTimer = 0; },
+  setMood(i) { setMood(i, true); },
+  triggerMiniEvent(type) { return dancers.startMiniEvent(type); },
+  triggerTapTapParty() { addTapTap(TAPTAP_GOAL); },
   toggleSimPanel(open) { simPanel.classList.toggle('open', open); },
   step(sec) {
     const steps = Math.max(1, Math.round(sec / 0.04));
@@ -576,22 +729,59 @@ function tick(now) {
     camera.fov = 54 + fovKick;
     camera.updateProjectionMatrix();
   }
-  const shake = (dancers.tornadoState.active ? 0.28 : 0) + eventShake;
-  widePos.set(
-    -6.2 + Math.sin(elapsed * 0.22) * 0.7 + (Math.random() - 0.5) * shake,
-    13.2 + Math.sin(elapsed * 0.35) * 0.25 + (Math.random() - 0.5) * shake,
-    18.0 + Math.cos(elapsed * 0.18) * 0.3
-  );
-  wideLook.set(-3.2, 0.6, 1.4);
+  // Programador de mini-eventos por ronda (cada ~34 s)
+  if (!dancers.tornadoState.active && roundLeft > 14) {
+    miniEventTimer -= dt;
+    if (miniEventTimer <= 0) {
+      dancers.startMiniEvent();
+      miniEventTimer = 34.0;
+    }
+  }
+
+  // Cámara directora: cambia de plano cada ~8 s cuando no hay tornado ni cine activo
   const cine = dancers.getCine();
+  if (!dancers.tornadoState.active && !cine) {
+    directorTimer += dt;
+    if (directorTimer >= DIRECTOR_INTERVAL) {
+      directorTimer = 0;
+      directorShot = (directorShot + 1) % DIRECTOR_SHOTS.length;
+    }
+  }
+  const activeShot = dancers.tornadoState.active ? 0 : (roundLeft <= 12 && !cine ? 4 : directorShot);
+  computeDirectorTarget(activeShot, elapsed, widePos, wideLook);
+  if (!camPrimed) {
+    camPosCur.copy(widePos);
+    camLookCur.copy(wideLook);
+    camPrimed = true;
+  } else {
+    const kCam = 1 - Math.exp(-dt * 2.6);
+    camPosCur.lerp(widePos, kCam);
+    camLookCur.lerp(wideLook, kCam);
+  }
+
+  const shake = (dancers.tornadoState.active ? 0.28 : 0) + eventShake;
   if (cine && cine.blend > 0.001) {
     const b = cine.blend * cine.blend * (3 - 2 * cine.blend);
-    camera.position.lerpVectors(widePos, cine.pos, b);
-    camLook.lerpVectors(wideLook, cine.look, b);
+    camera.position.lerpVectors(camPosCur, cine.pos, b);
+    camLook.lerpVectors(camLookCur, cine.look, b);
   } else {
-    camera.position.copy(widePos);
-    camLook.copy(wideLook);
+    camera.position.copy(camPosCur);
+    camLook.copy(camLookCur);
   }
+  if (shake > 0.001) {
+    camera.position.x += (Math.random() - 0.5) * shake;
+    camera.position.y += (Math.random() - 0.5) * shake;
+  }
+
+  // Transición suave de colores según el ambiente de la ronda
+  const md = MOODS[moodIdx];
+  const km = Math.min(1, dt * 1.4);
+  hemi.color.lerp(md.hemiTop, km);
+  hemi.groundColor.lerp(md.hemiBot, km);
+  rimCyan.color.lerp(md.rimA, km);
+  rimPink.color.lerp(md.rimB, km);
+  centerGlow.color.lerp(md.center, km);
+  if (scene.fog && scene.fog.color) scene.fog.color.lerp(md.fog, km);
   if (window.__CAMDBG) {
     camera.position.set(...window.__CAMDBG.pos);
     camLook.set(...window.__CAMDBG.look);

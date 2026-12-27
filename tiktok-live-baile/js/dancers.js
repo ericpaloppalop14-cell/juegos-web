@@ -70,14 +70,45 @@ function hashColor(str) {
   return AVATAR_COLS[Math.abs(h) % AVATAR_COLS.length];
 }
 
+
+export const DANCE_STYLES = ['hiphop', 'robot', 'salsa', 'twist', 'break', 'jump'];
+export const TRICK_META = {
+  backflip:  { label: '¡VOLTERETA!',   emoji: '🔄', dur: 1.55, cols: [0x7ff5ff, 0xff8fe0, 0xffd23f] },
+  superjump: { label: '¡SUPERSALTO!',  emoji: '🚀', dur: 1.65, cols: [0xff9b42, 0xffd23f, 0xffffff] },
+  spin:      { label: '¡GIRO BREAK!',  emoji: '🌀', dur: 1.50, cols: [0x3fe0b0, 0x7ff5ff, 0xc57aff] },
+  worm:      { label: '¡LA OLA!',      emoji: '🌊', dur: 1.60, cols: [0x7ff5ff, 0x3fe0b0, 0xffffff] },
+  moonwalk:  { label: '¡MOONWALK!',    emoji: '🕺', dur: 1.70, cols: [0xc57aff, 0xff8fe0, 0xffffff] },
+  kiss:      { label: '¡BESO VIP!',    emoji: '💋', dur: 1.60, cols: [0xff5c93, 0xff8fe0, 0xffffff] },
+  vippose:   { label: '¡POSE VIP!',    emoji: '⭐', dur: 1.65, cols: [0xffd23f, 0xfff3a8, 0xff8fe0] }
+};
+function pickDanceStyle(user) {
+  let h = 0;
+  for (let i = 0; i < user.length; i++) h = (h * 37 + user.charCodeAt(i)) | 0;
+  return DANCE_STYLES[Math.abs(h) % DANCE_STYLES.length];
+}
+
 export class DancerManager {
-  constructor({ scene, camera, arena, tagsContainer, maxDancers = 60, onCountChange }) {
+  constructor({ scene, camera, arena, tagsContainer, maxDancers = 60, onCountChange, onEventBanner }) {
     this.scene = scene;
     this.camera = camera;
     this.arena = arena;
     this.tagsContainer = tagsContainer;
     this.maxDancers = maxDancers;
     this.onCountChange = onCountChange || (() => {});
+    this.onEventBanner = onEventBanner || (() => {});
+    this.giftCine = null;
+    this.giftCineQueue = [];
+    this.miniEvent = null;
+    this.miniCine = null;
+    this._miniIdx = 0;
+    const beamGeo = new THREE.ConeGeometry(2.3, 14, 18, 1, true);
+    beamGeo.translate(0, 7, 0);
+    this.spotBeam = new THREE.Mesh(
+      beamGeo,
+      new THREE.MeshBasicMaterial({ color: '#ffe875', transparent: true, opacity: 0.22, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide })
+    );
+    this.spotBeam.visible = false;
+    scene.add(this.spotBeam);
 
     this.dancers = []; // { id, user, kind, charName, root, model, ud, angle, radius, y, baseScale, targetScale, isGold, crown, wedHat, state, stateT, ... }
     this.byUser = new Map();
@@ -253,6 +284,8 @@ export class DancerManager {
       radius,
       orbitSpeed: (ringIdx % 2 === 0 ? 1 : -1) * (0.28 + Math.random() * 0.14),
       phase: Math.random() * 6.28,
+      danceStyle: pickDanceStyle(user),
+      trick: null,
       hopBoost: 1.2,
       isGold: false,
       crown: null,
@@ -385,7 +418,7 @@ export class DancerManager {
       curScale: 1.0, targetScale: 1.0,
       angle, radius,
       orbitSpeed: (ringIdx % 2 === 0 ? 1 : -1) * (0.28 + Math.random() * 0.14),
-      phase: w.phase, hopBoost: 0,
+      phase: w.phase, danceStyle: pickDanceStyle(user), trick: null, hopBoost: 0,
       isGold: false, crown: null, wedHat: null,
       state: 'enter', stateT: 0,
       path, pathLen: 0,
@@ -419,8 +452,198 @@ export class DancerManager {
     return out.copy(path[path.length - 1]);
   }
 
-  // Cámara cinematográfica: devuelve null o { pos, look, blend }
-  getCine() { return this.cine; }
+  // Cámara cinematográfica con prioridad: entrada con portero > zoom de regalo > foco de mini-evento
+  getCine() {
+    if (this.cine && this.cine.blend > 0.001) return this.cine;
+    if (this.giftCine && this.giftCine.blend > 0.001) return this.giftCine;
+    if (this.miniCine && this.miniCine.blend > 0.001) return this.miniCine;
+    return null;
+  }
+
+  triggerTrick(userOrDancer, move = 'backflip', opts = {}) {
+    const d = typeof userOrDancer === 'string'
+      ? this.byUser.get(userOrDancer.toLowerCase())
+      : userOrDancer;
+    if (!d || d.state === 'sucked') return null;
+    const meta = TRICK_META[move] || TRICK_META.backflip;
+    d.trick = {
+      move,
+      t: 0,
+      dur: opts.dur || meta.dur,
+      ringDone: false,
+      startX: d.root.position.x,
+      startZ: d.root.position.z
+    };
+    const p = d.root.position;
+    this.parts.burst(p.x, 1.8, p.z, opts.big ? 34 : 20, { color: meta.cols, speed: opts.big ? 7.5 : 5.5, size: 0.36, life: 1.15, shape: 1, up: 4.5 });
+    this.rings.spawn(p.x, p.z, 0.4, opts.big ? 3.8 : 2.6, meta.cols[0], 0.75, 0.9, 0.14);
+
+    if (opts.zoom && !this.tornadoState.active) {
+      const item = { dancer: d, label: opts.label || `${meta.emoji} ${d.user} ${meta.label}`, accent: opts.accent || '#ffd23f' };
+      if (!this.giftCine && !this.cine) {
+        this._startGiftCine(item);
+      } else if (this.giftCineQueue.length < 2) {
+        this.giftCineQueue.push(item);
+      }
+    }
+    return d;
+  }
+
+  _startGiftCine(item) {
+    this.giftCine = {
+      dancer: item.dancer,
+      t: 0,
+      dur: 2.25,
+      blend: 0,
+      pos: new THREE.Vector3(),
+      look: new THREE.Vector3(),
+      ending: false
+    };
+    this.onEventBanner(item.label, item.accent, 2.3);
+  }
+
+  _updateGiftCine(dt) {
+    if (!this.giftCine && !this.cine && !this.tornadoState.active && this.giftCineQueue.length) {
+      const next = this.giftCineQueue.shift();
+      if (next && this.dancers.includes(next.dancer) && next.dancer.state !== 'sucked') {
+        this._startGiftCine(next);
+      }
+    }
+    const g = this.giftCine;
+    if (!g) return;
+    g.t += dt;
+    if (!this.dancers.includes(g.dancer) || g.dancer.state === 'sucked' || this.tornadoState.active || this.cine || g.t >= g.dur) {
+      g.ending = true;
+    }
+    const target = g.ending ? 0 : 1;
+    g.blend += (target - g.blend) * Math.min(1, dt * (g.ending ? 3.2 : 4.2));
+    if (g.ending && g.blend < 0.02) { this.giftCine = null; return; }
+    const p = g.dancer.root.position;
+    const sc = Math.max(1, g.dancer.curScale || 1);
+    const dirX = p.x * 0.25;
+    const dist = 4.6 + sc * 1.6;
+    g.pos.set(p.x + dirX * 0.35 + Math.sin(g.t * 1.4) * 1.1, 3.0 + sc * 0.8, p.z + dist);
+    g.look.set(p.x, p.y + 1.05 * sc, p.z);
+  }
+
+  triggerTapTapParty() {
+    if (this.tornadoState.active) return;
+    const pts = [[0, 0], [-4.5, -3], [4.5, -3], [-4.5, 3.5], [4.5, 3.5]];
+    for (const [x, z] of pts) {
+      this.parts.burst(x, 3.4, z, 22, { color: CONFETTI_COLS, speed: 7.5, size: 0.42, life: 1.5, shape: 1, up: 5.5 });
+    }
+    this.rings.spawn(0, 0, 0.8, 10.5, 0xff8fe0, 1.1, 0.95, 0.16);
+    const moves = ['backflip', 'superjump', 'spin'];
+    const mv = moves[Math.floor(Math.random() * moves.length)];
+    for (const d of this.dancers) {
+      if (d.state === 'dance') this.triggerTrick(d, mv, { zoom: false, big: false });
+    }
+    this.onEventBanner('🎉 ¡FIESTA TAP TAP! ¡TODOS A SALTAR!', '#ff8fe0', 3.4);
+  }
+
+  startMiniEvent(forceType = null) {
+    if (this.tornadoState.active || this.dancers.length < 2) return null;
+    const types = ['danceoff', 'conga', 'spotlight', 'freeze'];
+    const type = forceType && types.includes(forceType) ? forceType : types[this._miniIdx++ % types.length];
+    const pool = this.dancers.filter(d => d.state === 'dance');
+    if (!pool.length) return null;
+
+    let targets = [];
+    let banner = '';
+    let accent = '#ffd23f';
+    if (type === 'danceoff') {
+      const a = pool[Math.floor(Math.random() * pool.length)];
+      const b = pool.find(x => x !== a) || a;
+      targets = [a, b];
+      banner = `⚔️ ¡DUELO! ${a.user} vs ${b.user}`;
+      accent = '#ff9b42';
+      this.rings.spawn(0, 0, 0.5, 5.2, 0xff9b42, 1.0, 0.95, 0.16);
+    } else if (type === 'conga') {
+      targets = pool.slice(0, 24);
+      banner = '🚂 ¡TREN DE LA CONGA! ¡TODOS EN FILA!';
+      accent = '#3fe0b0';
+    } else if (type === 'spotlight') {
+      const star = pool[Math.floor(Math.random() * pool.length)];
+      targets = [star];
+      banner = `🔦 ¡FOCO EN ${star.user.toUpperCase()}!`;
+      accent = '#ffd23f';
+      this.triggerTrick(star, 'vippose', { zoom: false, big: true });
+    } else if (type === 'freeze') {
+      targets = pool;
+      banner = '🧊 ¡ESTATUAS DISCO! ¡QUIETOS EN 3, 2, 1...!';
+      accent = '#7ff5ff';
+    }
+
+    this.miniEvent = { type, t: 0, dur: 9.0, targets, freezeBurstDone: false };
+    this.onEventBanner(banner, accent, 4.2);
+
+    if ((type === 'spotlight' || type === 'danceoff') && !this.cine && !this.giftCine) {
+      this.miniCine = {
+        type,
+        targets,
+        t: 0,
+        dur: 3.6,
+        blend: 0,
+        pos: new THREE.Vector3(),
+        look: new THREE.Vector3(),
+        ending: false
+      };
+    }
+    return this.miniEvent;
+  }
+
+  _updateMiniEvent(dt, t) {
+    const me = this.miniEvent;
+    if (me) {
+      me.t += dt;
+      if (this.tornadoState.active || me.t >= me.dur) {
+        this.miniEvent = null;
+        this.spotBeam.visible = false;
+      } else if (me.type === 'spotlight') {
+        const star = me.targets[0];
+        if (star && this.dancers.includes(star) && star.state !== 'sucked') {
+          this.spotBeam.visible = true;
+          this.spotBeam.position.set(star.root.position.x, 0.05, star.root.position.z);
+          this.spotBeam.rotation.y = t * 0.8;
+          if (Math.random() < dt * 7) {
+            this.parts.emit({ x: star.root.position.x + (Math.random() - 0.5) * 1.4, y: 2.5 + Math.random() * 2, z: star.root.position.z + (Math.random() - 0.5) * 1.4, vy: -0.8, life: 0.75, size: 0.28, color: 0xffd23f, shape: 1, g: 0.4 });
+          }
+        } else {
+          this.spotBeam.visible = false;
+        }
+      } else if (me.type === 'freeze') {
+        if (me.t >= 6.0 && !me.freezeBurstDone) {
+          me.freezeBurstDone = true;
+          this.onEventBanner('💥 ¡A BAILAR OTRA VEZ!', '#7ff5ff', 2.2);
+          this.parts.burst(0, 3.2, 0, 42, { color: CONFETTI_COLS, speed: 8.5, size: 0.42, life: 1.3, shape: 1, up: 5.5 });
+          this.rings.spawn(0, 0, 0.6, 9.5, 0x7ff5ff, 0.9, 0.95, 0.16);
+          for (const d of this.dancers) if (d.state === 'dance') d.hopBoost = 1.6;
+        }
+      } else if (me.type === 'danceoff') {
+        if (Math.random() < dt * 5) {
+          this.parts.burst(0, 2.2, 0, 3, { color: [0xff9b42, 0xffd23f, 0xff5c93], speed: 4.5, size: 0.3, life: 0.9, shape: 1, up: 3.5 });
+        }
+      }
+    } else {
+      this.spotBeam.visible = false;
+    }
+
+    const mc = this.miniCine;
+    if (!mc) return;
+    mc.t += dt;
+    if (this.tornadoState.active || this.cine || this.giftCine || mc.t >= mc.dur) mc.ending = true;
+    const tgt = mc.ending ? 0 : 1;
+    mc.blend += (tgt - mc.blend) * Math.min(1, dt * (mc.ending ? 2.5 : 3.0));
+    if (mc.ending && mc.blend < 0.02) { this.miniCine = null; return; }
+    if (mc.type === 'spotlight' && mc.targets[0] && this.dancers.includes(mc.targets[0])) {
+      const p = mc.targets[0].root.position;
+      mc.pos.set(p.x + Math.sin(mc.t * 1.1) * 3.8, 4.4, p.z + 6.4);
+      mc.look.set(p.x, 1.3, p.z);
+    } else {
+      mc.pos.set(Math.sin(mc.t * 0.9) * 5.2, 4.8, 7.6);
+      mc.look.set(0, 1.2, 0);
+    }
+  }
 
   _updateCine(dt) {
     // arrancar siguiente plano si hay entradas pendientes
@@ -760,6 +983,8 @@ export class DancerManager {
     this.parts.update(dt);
     this.rings.update(dt);
     this._updateCine(dt);
+    this._updateGiftCine(dt);
+    this._updateMiniEvent(dt, t);
     const bncLook = this.arena.detail && this.arena.detail.bouncer;
     if (bncLook) {
       const entering = this.dancers.find(x => x.state === 'enter');
@@ -976,17 +1201,146 @@ export class DancerManager {
         d.root.position.y = Math.abs(Math.sin(t * 5.6 + idx)) * 0.35;
         d.root.rotation.y = -idx * 0.85 + Math.sin(t * 2.5) * 0.25;
       } else {
-        // Baile en círculo alegre al ritmo de la música
-        d.angle += d.orbitSpeed * dt;
-        const tx = Math.cos(d.angle) * d.radius;
-        const tz = Math.sin(d.angle) * d.radius;
-        d.root.position.x += (tx - d.root.position.x) * Math.min(1, dt * 5);
-        d.root.position.z += (tz - d.root.position.z) * Math.min(1, dt * 5);
-        const hop = Math.abs(Math.sin(t * 6.6 + d.phase)) * (0.34 + d.hopBoost * 0.55);
-        d.root.position.y = hop;
-        // Mira hacia el centro o cámara con meneo festivo
-        d.root.rotation.y = Math.atan2(-d.root.position.x, 14 - d.root.position.z) + Math.sin(t * 3.3 + d.phase) * 0.4;
-        d.root.rotation.z = Math.sin(t * 6.6 + d.phase) * 0.1;
+        const me = this.miniEvent;
+        const isFrozen = me && me.type === 'freeze' && me.t >= 2.8 && me.t < 6.0;
+        const inDuel = me && me.type === 'danceoff' && me.targets.includes(d);
+        const isSpot = me && me.type === 'spotlight' && me.targets[0] === d;
+        const inConga = me && me.type === 'conga';
+
+        if (!isFrozen) {
+          if (inDuel) {
+            const side = me.targets[0] === d ? -1 : 1;
+            const tx = side * 1.55;
+            const tz = 0.35;
+            d.root.position.x += (tx - d.root.position.x) * Math.min(1, dt * 5.5);
+            d.root.position.z += (tz - d.root.position.z) * Math.min(1, dt * 5.5);
+            const turn = Math.floor(me.t / 1.8) % 2 === (side < 0 ? 0 : 1);
+            d.root.position.y = Math.abs(Math.sin(t * 9.5 + d.phase)) * (turn ? 0.95 : 0.25);
+            d.root.rotation.y = (side < 0 ? Math.PI * 0.5 : -Math.PI * 0.5) + (turn ? t * 7 : 0);
+            d.root.rotation.z = Math.sin(t * 10 + d.phase) * (turn ? 0.22 : 0.08);
+            d.root.rotation.x = 0;
+          } else if (isSpot) {
+            d.root.position.x += (0 - d.root.position.x) * Math.min(1, dt * 4.5);
+            d.root.position.z += (1.2 - d.root.position.z) * Math.min(1, dt * 4.5);
+            d.root.position.y = Math.abs(Math.sin(t * 8.4 + d.phase)) * 0.72;
+            d.root.rotation.y = t * 2.2;
+            d.root.rotation.z = Math.sin(t * 8.4) * 0.16;
+            d.root.rotation.x = 0;
+          } else if (inConga) {
+            const idx = this.dancers.indexOf(d);
+            const ang = t * 0.85 - idx * 0.36;
+            const rad = 6.2;
+            const tx = Math.cos(ang) * rad;
+            const tz = Math.sin(ang) * rad;
+            d.root.position.x += (tx - d.root.position.x) * Math.min(1, dt * 5);
+            d.root.position.z += (tz - d.root.position.z) * Math.min(1, dt * 5);
+            d.root.position.y = Math.abs(Math.sin(t * 7.8 - idx * 0.45)) * 0.42;
+            d.root.rotation.y = Math.atan2(-Math.sin(ang), Math.cos(ang));
+            d.root.rotation.z = Math.sin(t * 7.8 - idx * 0.45) * 0.16;
+            d.root.rotation.x = 0;
+          } else {
+            // Baile variado por personaje (6 estilos)
+            const st = d.danceStyle || 'hiphop';
+            d.angle += d.orbitSpeed * (st === 'salsa' ? 1.35 : st === 'robot' ? 0.6 : 1.0) * dt;
+            let tx = Math.cos(d.angle) * d.radius;
+            let tz = Math.sin(d.angle) * d.radius;
+            if (st === 'salsa') {
+              tx += Math.sin(t * 5.2 + d.phase) * 0.45;
+              tz += Math.cos(t * 5.2 + d.phase) * 0.25;
+            }
+            d.root.position.x += (tx - d.root.position.x) * Math.min(1, dt * 5);
+            d.root.position.z += (tz - d.root.position.z) * Math.min(1, dt * 5);
+            const baseYaw = Math.atan2(-d.root.position.x, 14 - d.root.position.z);
+            d.root.rotation.x = 0;
+
+            if (st === 'robot') {
+              const step = Math.floor(t * 4.2 + d.phase);
+              d.root.position.y = (step % 2) * 0.16 + d.hopBoost * 0.35;
+              d.root.rotation.y = baseYaw + ((step % 3) - 1) * 0.55;
+              d.root.rotation.z = ((step % 2) ? 0.14 : -0.14);
+            } else if (st === 'salsa') {
+              d.root.position.y = Math.abs(Math.sin(t * 8.2 + d.phase)) * (0.28 + d.hopBoost * 0.45);
+              d.root.rotation.y = baseYaw + Math.sin(t * 4.1 + d.phase) * 0.85;
+              d.root.rotation.z = Math.sin(t * 8.2 + d.phase) * 0.16;
+            } else if (st === 'twist') {
+              d.root.position.y = Math.abs(Math.sin(t * 6.4 + d.phase)) * (0.22 + d.hopBoost * 0.4);
+              d.root.rotation.y = baseYaw + Math.sin(t * 9.6 + d.phase) * 0.95;
+              d.root.rotation.z = Math.cos(t * 9.6 + d.phase) * 0.12;
+            } else if (st === 'break') {
+              const cyc = (t * 0.6 + d.phase) % 3.2;
+              if (cyc < 0.9) {
+                d.root.position.y = Math.sin((cyc / 0.9) * Math.PI) * 0.85;
+                d.root.rotation.y = baseYaw + (cyc / 0.9) * Math.PI * 4;
+                d.root.rotation.z = 0.22;
+              } else {
+                d.root.position.y = Math.abs(Math.sin(t * 6.8 + d.phase)) * (0.34 + d.hopBoost * 0.5);
+                d.root.rotation.y = baseYaw + Math.sin(t * 3.4 + d.phase) * 0.35;
+                d.root.rotation.z = Math.sin(t * 6.8 + d.phase) * 0.11;
+              }
+            } else if (st === 'jump') {
+              const j = Math.pow(Math.abs(Math.sin(t * 5.2 + d.phase)), 1.4);
+              d.root.position.y = j * (0.78 + d.hopBoost * 0.55);
+              d.root.rotation.y = baseYaw + Math.sin(t * 2.6 + d.phase) * 0.3;
+              d.root.rotation.z = Math.sin(t * 5.2 + d.phase) * 0.08;
+              d.root.scale.set(sc * (1.06 - j * 0.1), sc * (0.92 + j * 0.16), sc * (1.06 - j * 0.1));
+            } else {
+              // hiphop: doble rebote rítmico con balanceo
+              const beat2 = Math.abs(Math.sin(t * 6.6 + d.phase)) + Math.abs(Math.sin(t * 13.2 + d.phase)) * 0.25;
+              d.root.position.y = beat2 * (0.28 + d.hopBoost * 0.45);
+              d.root.rotation.y = baseYaw + Math.sin(t * 3.3 + d.phase) * 0.42;
+              d.root.rotation.z = Math.sin(t * 3.3 + d.phase) * 0.15;
+              d.root.rotation.x = Math.sin(t * 6.6 + d.phase) * 0.08;
+            }
+          }
+        }
+
+        // Acrobacia / movimiento especial activo (regalo o comando por chat)
+        if (d.trick) {
+          d.trick.t += dt;
+          const u = Math.min(1, d.trick.t / d.trick.dur);
+          const mv = d.trick.move;
+          if (mv === 'backflip') {
+            d.root.position.y = Math.sin(u * Math.PI) * 3.1;
+            d.root.rotation.x = -u * Math.PI * 2;
+            d.root.rotation.z = 0;
+          } else if (mv === 'superjump') {
+            const h = Math.sin(u * Math.PI);
+            d.root.position.y = h * 4.4;
+            d.root.scale.set(sc * (1.14 - h * 0.2), sc * (0.84 + h * 0.34), sc * (1.14 - h * 0.2));
+            if (u > 0.9 && !d.trick.ringDone) {
+              d.trick.ringDone = true;
+              this.rings.spawn(d.root.position.x, d.root.position.z, 0.5, 4.2, 0xffd23f, 0.65, 0.95, 0.14);
+            }
+          } else if (mv === 'spin') {
+            d.root.position.y = Math.sin(u * Math.PI) * 1.4;
+            d.root.rotation.y += dt * 16;
+            d.root.rotation.z = Math.sin(u * Math.PI) * 0.25;
+          } else if (mv === 'worm') {
+            d.root.position.y = Math.abs(Math.sin(u * Math.PI * 4)) * 0.95;
+            d.root.rotation.x = Math.sin(u * Math.PI * 4) * 0.72;
+          } else if (mv === 'moonwalk') {
+            const slide = Math.sin(u * Math.PI) * 2.2;
+            d.root.position.x = d.trick.startX + Math.sin(d.phase) * slide;
+            d.root.position.z = d.trick.startZ - Math.cos(d.phase) * slide * 0.7;
+            d.root.position.y = Math.abs(Math.sin(u * Math.PI * 6)) * 0.14;
+            d.root.rotation.z = Math.sin(u * Math.PI * 6) * 0.12;
+          } else if (mv === 'kiss') {
+            d.root.position.y = Math.sin(u * Math.PI) * 0.85;
+            d.root.rotation.y = Math.atan2(-d.root.position.x, 14 - d.root.position.z);
+            d.root.rotation.x = -Math.sin(u * Math.PI) * 0.2;
+            if (Math.random() < dt * 14) {
+              this.parts.emit({ x: d.root.position.x + (Math.random() - 0.5) * 0.9, y: d.root.position.y + 1.8, z: d.root.position.z + 0.5, vy: 2.2, life: 0.75, size: 0.34, color: 0xff5c93, shape: 1, g: -0.4 });
+            }
+          } else if (mv === 'vippose') {
+            d.root.position.y = Math.sin(u * Math.PI) * 1.65;
+            d.root.rotation.y = Math.atan2(-d.root.position.x, 14 - d.root.position.z) + Math.sin(u * Math.PI * 2) * 0.35;
+            d.root.scale.setScalar(sc * (1 + Math.sin(u * Math.PI) * 0.24));
+          }
+          if (u >= 1) {
+            d.trick = null;
+            d.root.rotation.x = 0;
+          }
+        }
       }
 
       if (d.kind === 'tornado') {

@@ -15,7 +15,7 @@ const FAKE_COMMENTS = [
   'Me encanta Saturnino 😍', '¡A mí que me manteén!', 'JAJAJA la croqueta bailando',
   '¡Sube la música! 🎵', 'Mochi es la mejor 💖', '¡Vaya temazo!',
   '¡Boda en el centro! 💍', 'Soy gigante jajaja', '¡Hola desde España! 🇪🇸',
-  '¡Falta nada para el tornado!', 'Doña Remolina crack 🌪️', '¡Dale tap tap a la pantalla! ❤️'
+  '¡Falta nada para el tornado!', 'Doña Remolina crack 🌪️', '¡Dale tap tap a la pantalla! ❤️', 'baila 🕺', 'salto 🚀', 'voltereta 🔄', 'giro 🌀', 'fuego 🔥'
 ];
 
 export class LiveAdapter {
