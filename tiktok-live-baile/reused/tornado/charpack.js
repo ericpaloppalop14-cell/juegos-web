@@ -102,6 +102,7 @@ export async function loadPacks(ids, base, ver, onProg) {
   }));
 }
 export const hasPack = (id) => !!packs[id];
+export const getPack = (id) => packs[id];
 
 function parsePack(u8) {
   const dv = new DataView(u8.buffer, u8.byteOffset, u8.byteLength); const hl = dv.getUint32(0, true); const head = JSON.parse(new TextDecoder().decode(u8.subarray(4, 4 + hl))); let o = 4 + hl;

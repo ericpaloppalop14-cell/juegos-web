@@ -1,6 +1,7 @@
 // Escenario de concierto detallado + equipo de sonido + exterior (Copa Galaxia) + entrada con cordón de terciopelo
 // Todo estático se agrupa por material con merge estático para mantener pocos draw calls (24h / PC medio).
 import * as THREE from 'three';
+import { loadPacks, getPack, charMat } from '../reused/tornado/charpack.js';
 
 // ---------- utilidades ----------
 function cv(w, h) { const c = document.createElement('canvas'); c.width = w; c.height = h; return [c, c.getContext('2d')]; }
@@ -1156,6 +1157,54 @@ export function buildStageDetail(scene, root, anims, opts = {}) {
   hook.position.set(3.5, 1.08, 0);
   barrier.add(hook);
 
+  // Portero esculpido con el motor SDF + surface-nets de TORNADO LIMPIEZA (models/portero.bin).
+  // Se monta sobre los mismos grupos de animación; si no carga, queda el portero procedural.
+  (async () => {
+    try {
+      await loadPacks(['portero'], './', '1');
+      const pk = getPack('portero');
+      if (!pk) return;
+      const P = pk.parts;
+      const old = [];
+      bouncer.traverse((o) => { if (o.isMesh && o !== bShadow) old.push(o); });
+      const put = (name, parent) => {
+        const m = new THREE.Mesh(P[name].geo, charMat);
+        m.castShadow = name !== 'mouth';
+        m.userData.sdf = true;
+        parent.add(m);
+        return m;
+      };
+      put('body', torso);
+      const tieM2 = put('tie', torso);
+      put('chainA', chainA);
+      put('chainB', chainB);
+      put('head', head);
+      put('mohawk', mohawk);
+      const coilM = put('coil', head);
+      put('armL', armL);
+      put('armR', armR);
+      const legLm = put('legL', legL);
+      const legRm = put('legR', legR);
+      const mouthM = put('mouth', head);
+      const thumbM = put('thumb', handR);
+      thumbM.visible = thumb.visible;
+      for (const o of old) o.visible = false;
+      // la boca y el pulgar procedurales se siguen usando como mandos: se copian su escala y visibilidad
+      mouthM.userData.driver = mouth;
+      thumbM.userData.driver = thumb;
+      bouncer.userData.sdfSync = () => {
+        mouthM.scale.copy(mouth.scale);
+        thumbM.visible = thumb.visible;
+        tieM2.rotation.z = tieBlade.rotation.z;
+        coilM.rotation.z = coil.rotation.z;
+      };
+      bouncer.userData.sdf = true;
+      void tieM2; void coilM; void legLm; void legRm;
+    } catch (e) {
+      console.warn('portero sdf', e);
+    }
+  })();
+
   const bouncerState = {
     mode: 'idle', // idle | check | thumb | open | hold | close | react
     t: 0,
@@ -1307,6 +1356,7 @@ export function buildStageDetail(scene, root, anims, opts = {}) {
     coil.rotation.z = spring.coil;
 
     // abre hacia fuera, girando sobre el poste
+    if (bouncer.userData.sdfSync) bouncer.userData.sdfSync();
     barrier.rotation.y = bouncerState.open * 1.55; // abre hacia el lado visible de la cámara
   }
 
