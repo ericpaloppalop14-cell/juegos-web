@@ -1,0 +1,504 @@
+// MOCHI LIVE BAILE 24H — Prototipo interactivo vertical 9:16 diseñado 100% para TikTok LIVE
+// Reutiliza: Copa Galaxia ("Anillo de Saturnino") + personajes de Mochi Racers + Tornado y personajes PBR de TORNADO LIMPIEZA.
+import * as THREE from 'three';
+import { initCharEnv } from '../reused/tornado/charpack.js';
+import { Audio as GameAudio } from '../reused/racers/audio.js';
+import { buildArena } from './arena.js';
+import { DancerManager } from './dancers.js';
+import { LiveAdapter } from './live-adapter.js';
+
+const params = new URLSearchParams(location.search);
+const SIM_ENABLED = params.get('sim') !== '0';
+const WS_URL = params.get('ws') || (!SIM_ENABLED ? 'ws://localhost:8765' : '');
+
+// Iconos vectoriales estilo regalos oficiales de TikTok LIVE
+const GIFT_SVGS = {
+  rose: '<svg viewBox="0 0 32 32"><path d="M16 18v11" stroke="#34d399" stroke-width="2.6" stroke-linecap="round"/><path d="M16 24c4-1 6-3 6-6-3 0-5 2-6 4" fill="#22c55e"/><circle cx="16" cy="12" r="7.5" fill="#fe2c55"/><path d="M11 11c2-4 8-4 10 0-2 3-8 3-10 0z" fill="#ff7aa2"/><circle cx="16" cy="11.5" r="2.6" fill="#be123c"/></svg>',
+  finger_heart: '<svg viewBox="0 0 32 32"><path d="M16 4c-2-2.2-5.8-1-5.8 2 0 3 5.8 6.5 5.8 6.5s5.8-3.5 5.8-6.5c0-3-3.8-4.2-5.8-2z" fill="#fe2c55"/><rect x="10" y="14" width="12" height="12" rx="5" fill="#ffd29d"/><path d="M12 16l7-4 2 3-7 4z" fill="#ffbe76"/></svg>',
+  icecream: '<svg viewBox="0 0 32 32"><path d="M11 16h10l-5 14z" fill="#f59e0b"/><circle cx="16" cy="12" r="6.5" fill="#ff9ec7"/><circle cx="13" cy="14" r="3.5" fill="#fff3c4"/><circle cx="19" cy="14" r="3.5" fill="#7ff5ff"/><circle cx="16" cy="5.5" r="2.2" fill="#fe2c55"/></svg>',
+  mic: '<svg viewBox="0 0 32 32"><rect x="11" y="4" width="10" height="14" rx="5" fill="#6ecbff"/><path d="M11 11h10" stroke="#1e3a8a" stroke-width="1.6"/><path d="M8 14a8 8 0 0 0 16 0" fill="none" stroke="#e2e8f0" stroke-width="2.4" stroke-linecap="round"/><path d="M16 22v6M11 28h10" stroke="#ffd23f" stroke-width="2.6" stroke-linecap="round"/></svg>',
+  donut: '<svg viewBox="0 0 32 32"><circle cx="16" cy="16" r="12" fill="#f59e0b"/><circle cx="16" cy="15" r="10.5" fill="#ff66a3"/><circle cx="16" cy="16" r="4.4" fill="#1a0c3d"/><circle cx="12" cy="10" r="1.3" fill="#ffe875"/><circle cx="21" cy="11" r="1.3" fill="#7ff5ff"/><circle cx="22" cy="19" r="1.3" fill="#ffffff"/><circle cx="11" cy="20" r="1.3" fill="#3fe0b0"/></svg>',
+  cap: '<svg viewBox="0 0 32 32"><path d="M6 18c0-6.5 4.5-11 10-11s10 4.5 10 11z" fill="#c57aff"/><path d="M5 18h23c1.5 0 2 2.5 0 3.5-5 1.5-18 1.5-23 0z" fill="#7ff5ff"/><circle cx="16" cy="7" r="2" fill="#ffd23f"/></svg>',
+  ring: '<svg viewBox="0 0 32 32"><circle cx="16" cy="19" r="8.5" fill="none" stroke="#ffd23f" stroke-width="3.2"/><polygon points="16,4 22,10 16,15 10,10" fill="#7ff5ff"/><polygon points="16,4 19,10 16,15 13,10" fill="#e0faff"/></svg>',
+  galaxy: '<svg viewBox="0 0 32 32"><ellipse cx="16" cy="16" rx="14" ry="5.5" transform="rotate(-22 16 16)" fill="none" stroke="#25f4ee" stroke-width="2.6"/><circle cx="16" cy="16" r="7.5" fill="#a855f7"/><circle cx="13.5" cy="13.5" r="2.5" fill="#ff8fe0"/><circle cx="25" cy="8" r="2" fill="#ffe875"/><circle cx="7" cy="23" r="1.6" fill="#7ff5ff"/></svg>'
+};
+
+const AVATAR_COLS = ['#fe2c55', '#25f4ee', '#ffd23f', '#c57aff', '#3fe0b0', '#ff9b42', '#6ecbff', '#ff8fe0'];
+function hashCol(s) {
+  let h = 0;
+  for (let i = 0; i < s.length; i++) h = (h * 31 + s.charCodeAt(i)) | 0;
+  return AVATAR_COLS[Math.abs(h) % AVATAR_COLS.length];
+}
+function esc(s) {
+  return String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+}
+
+// Elementos DOM
+const canvasWrap = document.getElementById('canvas-wrap');
+const tagsLayer = document.getElementById('tags-layer');
+const ttTopSafe = document.getElementById('tt-top-safe');
+const ttLikesNum = document.getElementById('tt-likes-num');
+const ttViewersNum = document.getElementById('tt-viewers-num');
+const giftGrid = document.getElementById('gift-grid');
+const timerEl = document.getElementById('tornado-timer');
+const countEl = document.getElementById('dancer-count');
+const leaderList = document.getElementById('leader-list');
+const toastEl = document.getElementById('gift-toast');
+const giftBannersEl = document.getElementById('tt-gift-banners');
+const chatFeedEl = document.getElementById('tt-chat-feed');
+const heartsLayer = document.getElementById('tt-hearts-layer');
+const audioBtn = document.getElementById('btn-audio');
+const simDock = document.getElementById('sim-dock');
+const simToggleBtn = document.getElementById('sim-toggle');
+const simPanel = document.getElementById('sim-panel');
+const simStatusEl = document.getElementById('sim-status');
+const simAutoBtn = document.getElementById('sim-auto');
+const simActionsWrap = document.getElementById('sim-actions');
+
+// En ?sim=0 (captura real en OBS / TikTok LIVE Studio), ocultamos la vista previa de barra/chat/corazones de TikTok
+// para dejar intactas las zonas seguras donde TikTok pinta su propia interfaz nativa.
+if (!SIM_ENABLED) {
+  ttTopSafe.style.visibility = 'hidden';
+  chatFeedEl.style.display = 'none';
+  heartsLayer.style.display = 'none';
+}
+
+// Carga gifts.json
+let cfg = { roundSeconds: 150, maxDancers: 60, actions: [] };
+try {
+  const res = await fetch('./gifts.json', { cache: 'no-store' });
+  cfg = await res.json();
+} catch (e) {
+  console.error('Error cargando gifts.json:', e);
+}
+
+const giftLookup = new Map();
+for (const act of cfg.actions) {
+  giftLookup.set(act.giftName.toLowerCase(), act);
+  giftLookup.set(act.id.toLowerCase(), act);
+  if (Array.isArray(act.aliases)) {
+    for (const al of act.aliases) giftLookup.set(al.toLowerCase(), act);
+  }
+}
+
+// Panel superior de regalos estilo TikTok LIVE
+giftGrid.innerHTML = '';
+for (const act of cfg.actions) {
+  const card = document.createElement('div');
+  card.className = 'gift-card';
+  card.style.setProperty('--acc', act.accent || '#7ff5ff');
+  card.dataset.action = act.id;
+  const svg = GIFT_SVGS[act.icon] || act.emoji;
+  card.innerHTML = `
+    <div class="gc-top">
+      <span class="gc-ico">${svg}</span>
+      <span class="gc-cost"><i class="coin-dot"></i>${act.coins}</span>
+    </div>
+    <div class="gc-title">${esc(act.title)}</div>
+    <div class="gc-gift">${esc(act.giftName)}</div>
+  `;
+  if (SIM_ENABLED) {
+    card.style.cursor = 'pointer';
+    card.addEventListener('click', () => adapter?.triggerAction(act.id));
+  }
+  giftGrid.appendChild(card);
+}
+
+// ---- Banners de regalo estilo TikTok LIVE (izquierda, con combo x1..x99) ----
+const activeBanners = new Map(); // key: user|giftId -> { el, comboEl, count, timer }
+function pushTikTokGiftBanner(user, act, count = 1) {
+  const key = user.toLowerCase() + '|' + act.id;
+  if (activeBanners.has(key)) {
+    const b = activeBanners.get(key);
+    b.count += count;
+    b.comboEl.textContent = 'x' + b.count;
+    b.comboEl.classList.remove('pop');
+    void b.comboEl.offsetWidth;
+    b.comboEl.classList.add('pop');
+    clearTimeout(b.timer);
+    b.timer = setTimeout(() => removeBanner(key), 3600);
+    return;
+  }
+  // Máximo 2 banners visibles a la vez (como TikTok LIVE)
+  while (giftBannersEl.children.length >= 2) {
+    const oldestKey = activeBanners.keys().next().value;
+    if (oldestKey) removeBanner(oldestKey);
+    else giftBannersEl.firstChild?.remove();
+  }
+  const el = document.createElement('div');
+  el.className = 'tt-gbanner' + (act.coins >= 50 ? ' big' : '');
+  el.style.setProperty('--acc', act.accent || '#fe2c55');
+  el.innerHTML = `
+    <span class="tt-gb-av" style="background:${hashCol(user)}">${esc((user[0] || '?').toUpperCase())}</span>
+    <div class="tt-gb-info">
+      <div class="tt-gb-user">${esc(user)}</div>
+      <div class="tt-gb-desc">envió ${esc(act.giftName)}</div>
+    </div>
+    <span class="tt-gb-ico">${GIFT_SVGS[act.icon] || act.emoji}</span>
+    <span class="tt-gb-combo pop">x${count}</span>
+  `;
+  giftBannersEl.appendChild(el);
+  const entry = {
+    el,
+    comboEl: el.querySelector('.tt-gb-combo'),
+    count,
+    timer: setTimeout(() => removeBanner(key), 3600)
+  };
+  activeBanners.set(key, entry);
+}
+
+function removeBanner(key) {
+  const b = activeBanners.get(key);
+  if (!b) return;
+  clearTimeout(b.timer);
+  b.el.remove();
+  activeBanners.delete(key);
+}
+
+// ---- Feed de chat estilo TikTok LIVE abajo-izquierda ----
+function pushChatLine(html) {
+  if (!SIM_ENABLED) return;
+  const div = document.createElement('div');
+  div.className = 'tt-chat-line';
+  div.innerHTML = html;
+  chatFeedEl.appendChild(div);
+  while (chatFeedEl.children.length > 5) {
+    chatFeedEl.firstChild.remove();
+  }
+}
+
+// ---- Pool de corazones flotantes de likes (sin fugas en 24h) ----
+const HEART_POOL = [];
+const HEART_EMOJIS = ['❤️', '💖', '💜', '💛', '🩷', '🔥'];
+for (let i = 0; i < 18; i++) {
+  const h = document.createElement('span');
+  h.className = 'tt-heart';
+  h.textContent = HEART_EMOJIS[i % HEART_EMOJIS.length];
+  heartsLayer.appendChild(h);
+  HEART_POOL.push(h);
+}
+let heartIdx = 0;
+let totalLikes = 12400;
+let liveViewers = 248;
+
+function spawnLikeHearts(n = 3) {
+  totalLikes += n;
+  if (ttLikesNum) ttLikesNum.textContent = (totalLikes / 1000).toFixed(1).replace('.', ',') + 'K';
+  if (!SIM_ENABLED) return;
+  const k = Math.min(5, Math.max(1, Math.ceil(n / 2)));
+  for (let i = 0; i < k; i++) {
+    const el = HEART_POOL[heartIdx];
+    heartIdx = (heartIdx + 1) % HEART_POOL.length;
+    el.style.right = (6 + Math.random() * 34).toFixed(0) + 'px';
+    el.style.setProperty('--dx', ((Math.random() - 0.5) * 28).toFixed(0) + 'px');
+    el.style.setProperty('--dx2', ((Math.random() - 0.5) * 36).toFixed(0) + 'px');
+    el.classList.remove('fly');
+    void el.offsetWidth;
+    el.classList.add('fly');
+  }
+}
+
+// ---- Escena Three.js (9:16 vertical) ----
+const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
+renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.toneMappingExposure = 1.12;
+renderer.outputColorSpace = THREE.SRGBColorSpace;
+canvasWrap.appendChild(renderer.domElement);
+
+const scene = new THREE.Scene();
+scene.fog = new THREE.FogExp2('#1d0d47', 0.0085);
+initCharEnv(renderer);
+
+const hemi = new THREE.HemisphereLight('#c4b4ff', '#2c1460', 1.25);
+scene.add(hemi);
+const keyLight = new THREE.DirectionalLight('#fff5e8', 1.5);
+keyLight.position.set(12, 24, 16);
+scene.add(keyLight);
+const rimCyan = new THREE.PointLight('#7ff5ff', 28, 45, 1.4);
+rimCyan.position.set(-14, 10, -8);
+scene.add(rimCyan);
+const rimPink = new THREE.PointLight('#ff8fe0', 28, 45, 1.4);
+rimPink.position.set(14, 10, -8);
+scene.add(rimPink);
+const centerGlow = new THREE.PointLight('#ffd23f', 16, 30, 1.5);
+centerGlow.position.set(0, 6, 2);
+scene.add(centerGlow);
+
+const camera = new THREE.PerspectiveCamera(46, 9 / 16, 0.2, 240);
+camera.position.set(0, 16.5, 22.8);
+camera.lookAt(0, 2.2, -3.5);
+
+function resize() {
+  const w = canvasWrap.clientWidth || 540;
+  const h = canvasWrap.clientHeight || 960;
+  camera.aspect = w / h;
+  camera.updateProjectionMatrix();
+  renderer.setSize(w, h, false);
+}
+window.addEventListener('resize', resize);
+resize();
+
+const arena = buildArena(scene);
+const dancers = new DancerManager({
+  scene,
+  camera,
+  arena,
+  tagsContainer: tagsLayer,
+  maxDancers: cfg.maxDancers || 60,
+  onCountChange(n) { countEl.textContent = `🕺 ${n} / ${cfg.maxDancers || 60}`; }
+});
+countEl.textContent = `🕺 0 / ${cfg.maxDancers || 60}`;
+
+// ---- Música WebAudio reutilizada de Mochi Racers (Copa Galaxia) ----
+let audioUnlocked = false;
+let audioMuted = false;
+
+function startAudio() {
+  try {
+    GameAudio.init();
+    if (!audioUnlocked) {
+      audioUnlocked = true;
+      GameAudio.playSong({ bpm: 126, root: 57, scale: 'dorian' }, 3);
+      GameAudio.setIntensity(0.85);
+    }
+    GameAudio.on = !audioMuted;
+    GameAudio.musicOn = !audioMuted;
+    GameAudio.apply();
+    audioBtn.textContent = audioMuted ? '🔇' : '🔊';
+  } catch {}
+}
+
+audioBtn.addEventListener('click', (e) => {
+  e.stopPropagation();
+  if (!audioUnlocked) { audioMuted = false; startAudio(); }
+  else { audioMuted = !audioMuted; startAudio(); }
+});
+window.addEventListener('pointerdown', () => {
+  if (!audioUnlocked && !audioMuted) startAudio();
+}, { once: true });
+
+// ---- Ranking Top Regalos de la ronda ----
+const scores = new Map();
+function addScore(user, coins) {
+  scores.set(user, (scores.get(user) || 0) + coins);
+  renderLeaderboard();
+}
+
+function renderLeaderboard() {
+  const top = [...scores.entries()].sort((a, b) => b[1] - a[1]).slice(0, 3);
+  if (top.length === 0) {
+    leaderList.innerHTML = '<div class="lb-empty">Sé el primero 🌹</div>';
+    return;
+  }
+  const medals = ['🥇', '🥈', '🥉'];
+  leaderList.innerHTML = top.map(([u, pts], i) =>
+    `<div class="lb-row"><span class="lb-m">${medals[i]}</span><span class="lb-u">${esc(u)}</span><span class="lb-p">🪙 ${pts}</span></div>`
+  ).join('');
+}
+renderLeaderboard();
+
+let toastTimer = null;
+function showToast(emoji, user, title, accent) {
+  toastEl.innerHTML = `<span class="t-ico">${emoji}</span><span class="t-txt"><b>${esc(user)}</b> · ${esc(title)}</span>`;
+  toastEl.style.borderColor = accent || '#7ff5ff';
+  toastEl.classList.add('show');
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => toastEl.classList.remove('show'), 2800);
+}
+
+function flashGiftCard(actionId) {
+  const card = giftGrid.querySelector(`[data-action="${actionId}"]`);
+  if (!card) return;
+  card.classList.remove('pulse');
+  void card.offsetWidth;
+  card.classList.add('pulse');
+}
+
+// ---- Temporizador del Tornado automático ----
+const ROUND_SEC = Number(cfg.roundSeconds || 150);
+let roundLeft = ROUND_SEC;
+let tornadoCooldown = 0;
+
+function formatTime(sec) {
+  const s = Math.max(0, Math.ceil(sec));
+  const m = Math.floor(s / 60);
+  const r = s % 60;
+  return `${String(m).padStart(2, '0')}:${String(r).padStart(2, '0')}`;
+}
+
+function launchTornado(byUser = null) {
+  if (!dancers.triggerTornado()) return;
+  roundLeft = ROUND_SEC;
+  tornadoCooldown = 7.8;
+  showToast('🌪️', byUser || 'FIN DE RONDA', '¡TORNADO VACÍA LA PISTA!', '#5cf2ff');
+  flashGiftCard('tornado');
+  pushChatLine('<span class="tt-chat-gift">🌪️ ¡LLEGÓ EL TORNADO! Todos fuera de la pista</span>');
+  if (audioUnlocked && !audioMuted) {
+    try { GameAudio.sfxPlay('hit'); } catch {}
+  }
+  setTimeout(() => { scores.clear(); renderLeaderboard(); }, 7600);
+}
+
+// ---- Procesador unificado de eventos TikTok LIVE ----
+function handleLiveEvent(ev) {
+  if (ev.type === 'gift') {
+    const key = (ev.giftName || '').toLowerCase();
+    const act = giftLookup.get(key) || cfg.actions[0];
+    if (!act) return;
+    const cnt = ev.count || 1;
+    const totalCoins = act.coins * cnt;
+    addScore(ev.user, totalCoins);
+    flashGiftCard(act.id);
+    pushTikTokGiftBanner(ev.user, act, cnt);
+    pushChatLine(`<span class="tt-chat-gift">${act.emoji} ${esc(ev.user)} envió ${esc(act.giftName)} x${cnt}</span>`);
+
+    if (dancers.tornadoState.active && act.id !== 'tornado') return;
+
+    switch (act.id) {
+      case 'unirse': dancers.spawnOrGet(ev.user); break;
+      case 'dorado': dancers.applyGold(ev.user); break;
+      case 'gigante': dancers.applyGiant(ev.user); break;
+      case 'manteo': dancers.applyManteo(ev.user); break;
+      case 'cantar': dancers.applySing(ev.user); break;
+      case 'banda':
+        dancers.applyBand(ev.user);
+        showToast(act.emoji, ev.user, '¡TRAJO A LA BANDA!', act.accent);
+        break;
+      case 'boda':
+        dancers.applyWedding(ev.user);
+        showToast(act.emoji, ev.user, '¡BODA EN EL CENTRO!', act.accent);
+        break;
+      case 'tornado':
+        launchTornado(ev.user);
+        break;
+    }
+
+    if (audioUnlocked && !audioMuted) {
+      try { GameAudio.sfxPlay(act.coins >= 30 ? 'boost' : 'item'); } catch {}
+    }
+  } else if (ev.type === 'comment') {
+    dancers.showComment(ev.user, ev.text);
+    const lvl = 3 + (ev.user.length * 3) % 24;
+    pushChatLine(`<span class="tt-lvl">💎${lvl}</span><span class="tt-chat-u">${esc(ev.user)}</span>${esc(ev.text)}`);
+  } else if (ev.type === 'like') {
+    dancers.burstLikes(ev.count || 5);
+    spawnLikeHearts(ev.count || 5);
+  } else if (ev.type === 'join') {
+    liveViewers += 1;
+    if (ttViewersNum) ttViewersNum.textContent = String(liveViewers);
+    pushChatLine(`<span class="tt-chat-join">👋 <b>${esc(ev.user)}</b> se ha unido</span>`);
+  } else if (ev.type === 'follow') {
+    pushChatLine(`<span class="tt-chat-gift">💜 ${esc(ev.user)} empezó a seguirte</span>`);
+    spawnLikeHearts(6);
+  }
+}
+
+// ---- Adaptador TikTok LIVE + Simulación ----
+const adapter = new LiveAdapter({
+  wsUrl: WS_URL,
+  simEnabled: SIM_ENABLED,
+  actions: cfg.actions,
+  onEvent: handleLiveEvent,
+  onStatus(st) {
+    if (simStatusEl) {
+      simStatusEl.textContent = st.label;
+      simStatusEl.className = 'sim-status ' + (st.connected ? 'ok' : (st.simAuto ? 'sim' : 'off'));
+    }
+    if (simAutoBtn) simAutoBtn.textContent = st.simAuto ? '⏸ Pausar auto' : '▶ Activar auto';
+  }
+});
+
+if (!SIM_ENABLED) {
+  simDock.style.display = 'none';
+} else {
+  simToggleBtn.addEventListener('click', () => simPanel.classList.toggle('open'));
+  simAutoBtn.addEventListener('click', () => adapter.setSimAuto(!adapter.simAuto));
+  for (const act of cfg.actions) {
+    const b = document.createElement('button');
+    b.className = 'sim-btn';
+    b.style.borderColor = act.accent;
+    b.textContent = `${act.emoji} ${act.giftName} (${act.coins})`;
+    b.addEventListener('click', () => adapter.triggerAction(act.id));
+    simActionsWrap.appendChild(b);
+  }
+  const extraBtns = [
+    { label: '➕ 10 Bailarines', fn: () => { for (let i = 0; i < 10; i++) adapter.triggerAction('unirse'); } },
+    { label: '💬 Comentario', fn: () => adapter.triggerComment() },
+    { label: '❤️ Likes', fn: () => adapter.triggerLike() },
+    { label: '👋 Se unió', fn: () => adapter.triggerJoin() }
+  ];
+  for (const eb of extraBtns) {
+    const b = document.createElement('button');
+    b.className = 'sim-btn secondary';
+    b.textContent = eb.label;
+    b.addEventListener('click', eb.fn);
+    simActionsWrap.appendChild(b);
+  }
+}
+
+await dancers.preloadTornadoChars();
+if (SIM_ENABLED) {
+  for (let i = 0; i < 14; i++) dancers.spawnOrGet(adapter.pickUser(false));
+  adapter.triggerJoin('SofiDance');
+  adapter.triggerComment('Luna_99');
+  adapter.triggerAction('unirse', 'MateoPro', 3);
+}
+adapter.start();
+
+window.__BAILE__ = {
+  adapter,
+  dancers,
+  arena,
+  launchTornado,
+  setRoundLeft(s) { roundLeft = s; },
+  toggleSimPanel(open) { simPanel.classList.toggle('open', open); },
+  step(sec) {
+    const steps = Math.max(1, Math.round(sec / 0.04));
+    for (let i = 0; i < steps; i++) {
+      elapsed += 0.04;
+      arena.update(elapsed);
+      dancers.update(0.04, elapsed);
+    }
+    renderer.render(scene, camera);
+  }
+};
+
+// ---- Bucle principal 60 FPS ----
+let lastT = performance.now();
+let elapsed = 0;
+
+function tick(now) {
+  requestAnimationFrame(tick);
+  const dt = Math.min(0.05, (now - lastT) / 1000);
+  lastT = now;
+  elapsed += dt;
+
+  if (tornadoCooldown > 0) {
+    tornadoCooldown -= dt;
+    timerEl.textContent = '🌪️ ¡TORNADO EN PISTA!';
+    timerEl.classList.add('danger');
+  } else {
+    roundLeft -= dt;
+    timerEl.textContent = `🌪️ TORNADO EN ${formatTime(roundLeft)}`;
+    timerEl.classList.toggle('danger', roundLeft <= 10);
+    if (roundLeft <= 0) launchTornado(null);
+  }
+
+  const shake = dancers.tornadoState.active ? 0.28 : 0;
+  camera.position.x = Math.sin(elapsed * 0.22) * 3.8 + (Math.random() - 0.5) * shake;
+  camera.position.y = 16.0 + Math.sin(elapsed * 0.35) * 0.9 + (Math.random() - 0.5) * shake;
+  camera.position.z = 22.8 + Math.cos(elapsed * 0.18) * 1.4;
+  camera.lookAt(0, 2.2, -3.2);
+
+  const beat = Math.pow(Math.max(0, Math.sin(elapsed * 2.1 * Math.PI)), 4);
+  rimCyan.intensity = 24 + beat * 16;
+  rimPink.intensity = 24 + beat * 16;
+  centerGlow.intensity = 14 + beat * 12;
+
+  arena.update(elapsed);
+  dancers.update(dt, elapsed);
+  renderer.render(scene, camera);
+}
+
+requestAnimationFrame(tick);

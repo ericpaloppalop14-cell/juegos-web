@@ -1,0 +1,138 @@
+{
+  "roundSeconds": 150,
+  "maxDancers": 60,
+  "actions": [
+    {
+      "id": "unirse",
+      "giftName": "Rosa",
+      "aliases": [
+        "Rose",
+        "Rosa",
+        "TikTok",
+        "GG",
+        "Ice Cream Cone"
+      ],
+      "coins": 1,
+      "icon": "rose",
+      "emoji": "🌹",
+      "title": "Entrar a bailar",
+      "subtitle": "Tu personaje + nombre",
+      "accent": "#ff4d7d"
+    },
+    {
+      "id": "dorado",
+      "giftName": "Dedo corazón",
+      "aliases": [
+        "Finger Heart",
+        "Dedo corazón",
+        "Dedo corazon",
+        "Corazón con dedos"
+      ],
+      "coins": 5,
+      "icon": "finger_heart",
+      "emoji": "🫰",
+      "title": "Traje dorado",
+      "subtitle": "Oro + corona",
+      "accent": "#ffd23f"
+    },
+    {
+      "id": "manteo",
+      "giftName": "Helado",
+      "aliases": [
+        "Ice Cream",
+        "Helado",
+        "Heart Me",
+        "Corazón"
+      ],
+      "coins": 10,
+      "icon": "icecream",
+      "emoji": "🍦",
+      "title": "¡Manteo!",
+      "subtitle": "Te lanzan al aire",
+      "accent": "#3fe0b0"
+    },
+    {
+      "id": "cantar",
+      "giftName": "Micrófono",
+      "aliases": [
+        "Microphone",
+        "Micrófono",
+        "Microfono",
+        "Perfume"
+      ],
+      "coins": 20,
+      "icon": "mic",
+      "emoji": "🎤",
+      "title": "Cantar en vivo",
+      "subtitle": "Solo en escenario",
+      "accent": "#6ecbff"
+    },
+    {
+      "id": "gigante",
+      "giftName": "Rosquilla",
+      "aliases": [
+        "Doughnut",
+        "Donut",
+        "Rosquilla"
+      ],
+      "coins": 30,
+      "icon": "donut",
+      "emoji": "🍩",
+      "title": "¡Gigante!",
+      "subtitle": "Tamaño x2.2",
+      "accent": "#ff9b42"
+    },
+    {
+      "id": "banda",
+      "giftName": "Gorra",
+      "aliases": [
+        "Cap",
+        "Gorra",
+        "Party Hat",
+        "Sombrero de fiesta",
+        "Guitarra"
+      ],
+      "coins": 99,
+      "icon": "cap",
+      "emoji": "🧢",
+      "title": "¡La Banda!",
+      "subtitle": "Concierto + láseres",
+      "accent": "#c57aff"
+    },
+    {
+      "id": "boda",
+      "giftName": "Anillo",
+      "aliases": [
+        "Diamond Ring",
+        "Anillo",
+        "Anillo de diamantes",
+        "Confetti"
+      ],
+      "coins": 199,
+      "icon": "ring",
+      "emoji": "💍",
+      "title": "Novios al centro",
+      "subtitle": "Boda + fuegos",
+      "accent": "#ff8fe0"
+    },
+    {
+      "id": "tornado",
+      "giftName": "Galaxia",
+      "aliases": [
+        "Galaxy",
+        "Galaxia",
+        "León",
+        "Lion",
+        "Universo",
+        "TikTok Universe",
+        "Tornado"
+      ],
+      "coins": 1000,
+      "icon": "galaxy",
+      "emoji": "🌌",
+      "title": "¡TORNADO YA!",
+      "subtitle": "Vacía toda la pista",
+      "accent": "#5cf2ff"
+    }
+  ]
+}
