@@ -916,3 +916,6 @@ body.theme-estadio #cta-bar {
 #gift-toast { top: 300px; }
 #sim-dock.open { left: 8px; right: 8px; bottom: 8px; align-items: stretch; }
 #sim-dock.open #sim-panel { position: relative; left: auto; right: auto; bottom: auto; width: 100%; max-height: 230px; }
+
+.dancer-tag.live-wait .tag-pill { border-color: #7ff5ff; background: rgba(8, 30, 48, 0.84); color: #d8fbff; box-shadow: 0 0 10px rgba(127, 245, 255, 0.55); }
+.dancer-tag.live-wait .tag-name::after { content: ' · espera'; font-size: 0.82em; opacity: 0.85; color: #ffe875; }

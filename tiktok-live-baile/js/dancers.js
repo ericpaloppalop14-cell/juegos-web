@@ -53,6 +53,15 @@ function attachThemeProp(model, themeId, headOffset, isPegoton) {
   }
 }
 
+// Suavizado independiente del framerate
+function shortestAngle(from, to) {
+  return Math.atan2(Math.sin(to - from), Math.cos(to - from));
+}
+function dampAngle(cur, target, k, dt) {
+  return cur + shortestAngle(cur, target) * (1 - Math.exp(-k * dt));
+}
+function smooth01(x) { x = Math.max(0, Math.min(1, x)); return x * x * (3 - 2 * x); }
+
 export const TORNADO_IDS = [
   'dona', 'gato', 'disco', 'unicornio', 'dragon', 'rockero',
   'tiburon', 'leon', 'astro', 'croqueta', 'jamon', 'pinguino'
@@ -146,6 +155,7 @@ export class DancerManager {
     this.onEventBanner = onEventBanner || (() => {});
     this.theme = theme;
     this.themeId = theme ? theme.id : 'default';
+    this.lite = !!lite;
     this.particleScale = lite ? 0.45 : 1.0;
     this.giftCine = null;
     this.giftCineQueue = [];
@@ -203,7 +213,7 @@ export class DancerManager {
     this.entranceQueue = [];
     this.cine = null;
     this.entranceEnabled = true;
-    for (let i = 0; i < maxDancers + 10; i++) {
+    for (let i = 0; i < maxDancers + 30; i++) {
       const el = document.createElement('div');
       el.className = 'dancer-tag';
       el.style.display = 'none';
@@ -364,6 +374,7 @@ export class DancerManager {
       suckR: 0,
       suckH: 0,
       suckSpeed: 0,
+      vx: 0, vz: 0, poseYaw: 0, poseInit: false, trickW: 0,
       tag: this._allocTag(user),
       bubbleTimer: 0
     };
@@ -391,12 +402,31 @@ export class DancerManager {
   }
 
 
-  // ---- COLA DE ESPERA FUERA DE LA PISTA (entrada con cordón de terciopelo) ----
+  // ---- COLA DE ESPERA FUERA DE LA PISTA + MULTITUD ESPERANDO FUERA DE LA VALLA ----
   initWaitingLine() {
     const slots = this.arena.detail && this.arena.detail.queueSlots;
     if (!slots) return;
-    this.queueSlots = slots;
-    for (let i = 0; i < slots.length; i++) this._spawnWaiting(i, false);
+    const det = this.arena.detail;
+    const ed = det.entranceDir;
+    const FR = det.floorR || 11.4;
+    this.queueSlots = slots.slice();
+    if (slots.length >= 2) {
+      const a = slots[slots.length - 2], b = slots[slots.length - 1];
+      const dx = b.x - a.x, dz = b.z - a.z;
+      for (let k = 1; k <= 2; k++) this.queueSlots.push(new THREE.Vector3(b.x + dx * k, b.y, b.z + dz * k));
+    }
+    const outsideY = (this.themeId === 'feria' || this.themeId === 'estadio') ? -0.05 : -0.88;
+    const nOut = this.lite ? 6 : 8;
+    const angs = [0.27, 0.33, 0.385, 0.44, 0.47, 0.30, 0.36, 0.415];
+    this.outsideSlots = [];
+    // repartidos por fuera de la valla en el lateral derecho-frontal (visible en vertical) y alguno a la izquierda
+    const pts = [[6.8, 12.2], [8.2, 11.4], [5.4, 13.0], [9.2, 10.6], [7.6, 13.2], [4.4, 13.4], [9.8, 9.4], [8.9, 12.6]];
+    for (let k = 0; k < nOut; k++) {
+      const [x, z] = pts[k % pts.length];
+      this.outsideSlots.push(new THREE.Vector3(x, outsideY, z));
+    }
+    for (let i = 0; i < this.queueSlots.length; i++) this._spawnWaiting(i, false, 'queue');
+    for (let i = 0; i < this.outsideSlots.length; i++) this._spawnWaiting(i, false, 'outside');
   }
 
   _inventName() {
@@ -407,24 +437,30 @@ export class DancerManager {
     return n;
   }
 
-  _spawnWaiting(slotIdx, fromBack = true) {
+  _zoneList(zone) { return this.waiting.filter(w => w.zone === zone); }
+
+  _spawnWaiting(slotIdx, fromBack = true, zone = 'queue') {
     if (!this.queueSlots) return;
     const built = this._createRandomModel();
     const root = new THREE.Group();
     root.add(built.model);
-    const slot = this.queueSlots[Math.min(slotIdx, this.queueSlots.length - 1)];
-    const back = this.queueSlots[this.queueSlots.length - 1];
+    const list = zone === 'outside' ? this.outsideSlots : this.queueSlots;
+    const slot = list[Math.min(slotIdx, list.length - 1)];
+    const back = list[list.length - 1];
     const dir = this.arena.detail.entranceDir;
-    if (fromBack) root.position.set(back.x + dir.x * 1.6, 0, back.z + dir.z * 1.6);
-    else root.position.set(slot.x, 0, slot.z);
+    if (fromBack) {
+      if (zone === 'outside') root.position.set(slot.x * 1.12, slot.y, slot.z * 1.12);
+      else root.position.set(back.x + dir.x * 1.6, back.y, back.z + dir.z * 1.6);
+    } else root.position.set(slot.x, slot.y, slot.z);
     const gp0 = this.arena.detail.gatePos;
     root.rotation.y = Math.atan2(gp0.x - root.position.x, gp0.z - root.position.z);
-    root.scale.setScalar(built.baseScale);
+    root.scale.setScalar(built.baseScale * (fromBack ? 0.01 : 1));
     this.scene.add(root);
     const name = this._inventName();
     const w = {
       name, root, model: built.model, kind: built.kind, baseScale: built.baseScale, headOffset: built.headOffset,
-      slot: slotIdx, phase: Math.random() * 6.28, tag: this._allocTag(name), leaving: false
+      slot: slotIdx, zone, phase: Math.random() * 6.28, tag: this._allocTag(name), leaving: false,
+      liveKey: null, act: Math.floor(Math.random() * 3), baseY: slot.y
     };
     if (w.tag) w.tag.el.classList.add('waiting');
     this.waiting.push(w);
@@ -432,10 +468,35 @@ export class DancerManager {
   }
 
   _refreshWaitingSlots() {
-    this.waiting.forEach((w, i) => { w.slot = i; });
+    for (const zone of ['queue', 'outside']) this._zoneList(zone).forEach((w, i) => { w.slot = i; });
   }
 
-  // Rosa: el primero de la cola recibe el nombre del donante y entra caminando
+  _setWaitingName(w, name, live) {
+    w.name = name;
+    if (w.tag) {
+      w.tag.name.textContent = name;
+      w.tag.av.textContent = (name[0] || '?').toUpperCase();
+      w.tag.av.style.background = hashColor(name);
+      w.tag.el.classList.toggle('live-wait', !!live);
+    }
+  }
+
+  // Espectador real que entra al LIVE sin haber donado: ocupa una plaza fuera con su nombre real
+  noteJoin(user) {
+    if (!user || !this.queueSlots) return null;
+    const key = String(user).toLowerCase();
+    if (this.byUser.has(key) || this.waiting.some(w => w.liveKey === key)) return null;
+    let w = this.waiting.find(x => !x.leaving && !x.liveKey && x.zone === 'queue');
+    if (!w) w = this.waiting.find(x => !x.leaving && !x.liveKey);
+    if (!w) w = this.waiting.find(x => !x.leaving);
+    if (!w) return null;
+    w.liveKey = key;
+    this._setWaitingName(w, String(user), true);
+    w.hopJoin = 1;
+    return w;
+  }
+
+  // Rosa: si el donante estaba esperando fuera, entra ese mismo personaje; si no, el primero de la cola
   requestJoin(user) {
     const key = user.toLowerCase();
     if (this.byUser.has(key)) {
@@ -451,19 +512,21 @@ export class DancerManager {
       if (victim) this._removeDancer(victim);
     }
 
-    let w = this.waiting.find(x => !x.leaving);
+    let w = this.waiting.find(x => !x.leaving && x.liveKey === key);
+    if (!w) w = this.waiting.find(x => !x.leaving && x.zone === 'queue');
+    if (!w) w = this.waiting.find(x => !x.leaving);
     if (!w) return this.spawnOrGet(user);
+    const zone = w.zone;
     w.leaving = true;
     this.waiting.splice(this.waiting.indexOf(w), 1);
     this._refreshWaitingSlots();
 
-    // renombrar con el usuario que ha donado
     w.user = user; w.key = key;
     if (w.tag) {
       w.tag.name.textContent = user;
       w.tag.av.textContent = (user[0] || '?').toUpperCase();
       w.tag.av.style.background = hashColor(user);
-      w.tag.el.classList.remove('waiting');
+      w.tag.el.classList.remove('waiting', 'live-wait');
       w.tag.el.classList.add('donor');
     }
 
@@ -473,12 +536,24 @@ export class DancerManager {
     const angle = (idx * 2.39996) % (Math.PI * 2);
     const gp = this.arena.detail.gatePos, ed = this.arena.detail.entranceDir;
     const start = w.root.position.clone();
-    const path = [
-      start,
+    start.y = 0;
+    const path = [start];
+    if (zone === 'outside') {
+      const a0 = Math.atan2(start.z, start.x);
+      const aG = Math.atan2(ed.z, ed.x);
+      const da = Math.atan2(Math.sin(aG - a0), Math.cos(aG - a0));
+      const rr = Math.hypot(start.x, start.z);
+      const steps = Math.max(1, Math.ceil(Math.abs(da) / 0.45));
+      for (let k = 1; k <= steps; k++) {
+        const a = a0 + da * (k / steps);
+        path.push(new THREE.Vector3(Math.cos(a) * rr, 0, Math.sin(a) * rr));
+      }
+    }
+    path.push(
       new THREE.Vector3(gp.x + ed.x * 0.9, 0, gp.z + ed.z * 0.9),
       new THREE.Vector3(gp.x - ed.x * 1.8, 0, gp.z - ed.z * 1.8),
       new THREE.Vector3(Math.cos(angle) * radius, 0, Math.sin(angle) * radius)
-    ];
+    );
 
     const dancer = {
       user, key, kind: w.kind, charName: w.name, root: w.root, model: w.model,
@@ -490,19 +565,22 @@ export class DancerManager {
       isGold: false, crown: null, wedHat: null,
       state: 'enter', stateT: 0,
       path, pathLen: 0,
+      fromOutsideY: w.baseY || 0,
       suckAngle: 0, suckR: 0, suckH: 0, suckSpeed: 0,
+      vx: 0, vz: 0, poseYaw: 0, poseInit: false, trickW: 0,
       tag: w.tag, bubbleTimer: 0
     };
     for (let i = 1; i < path.length; i++) dancer.pathLen += path[i].distanceTo(path[i - 1]);
-    dancer.enterDur = Math.max(2.2, Math.min(3.6, dancer.pathLen / 3.4));
+    dancer.enterDur = Math.max(2.2, Math.min(zone === 'outside' ? 5.2 : 3.6, dancer.pathLen / 3.4));
     this.dancers.push(dancer);
     this.byUser.set(key, dancer);
     this.entranceQueue.push(dancer);
-    this._burst(start.x, 1.6, start.z, 16, { color: CONFETTI_COLS, speed: 5, size: 0.32, life: 1.0, shape: 1, up: 3.5 });
+    this._burst(start.x, 1.6 + (w.baseY || 0), start.z, 16, { color: CONFETTI_COLS, speed: 5, size: 0.32, life: 1.0, shape: 1, up: 3.5 });
     this.onCountChange(this.dancers.length);
 
-    // rellena la cola por detrás
-    this._spawnWaiting(this.waiting.length, true);
+    const list = zone === 'outside' ? this.outsideSlots : this.queueSlots;
+    this._spawnWaiting(Math.min(this._zoneList(zone).length, list.length - 1), true, zone);
+    this._refreshWaitingSlots();
     return { dancer, isNew: true };
   }
 
@@ -557,11 +635,25 @@ export class DancerManager {
     return d;
   }
 
+  // Pantalla LED: muestra al donante y su acción
+  showLedGift(user, action, accent) {
+    const det = this.arena.detail;
+    if (det && det.showLedGift) det.showLedGift(user, action, accent);
+  }
+
+  _ledWorldPos() {
+    const det = this.arena.detail;
+    if (!det || !det.ledScreen) return null;
+    if (!this._ledWP) { this._ledWP = new THREE.Vector3(); det.ledScreen.getWorldPosition(this._ledWP); }
+    return this._ledWP;
+  }
+
   _startGiftCine(item) {
     this.giftCine = {
       dancer: item.dancer,
       t: 0,
-      dur: 5.2,
+      dur: 6.6,
+      screenPhase: !!this._ledWorldPos(),
       blend: 0,
       pos: new THREE.Vector3(),
       look: new THREE.Vector3(),
@@ -588,6 +680,20 @@ export class DancerManager {
     if (g.ending && g.blend < 0.02) { this.giftCine = null; return; }
     const p = g.dancer.root.position;
     const sc = Math.max(1, g.dancer.curScale || 1);
+    if (g.screenPhase) {
+      // 1) pequeño zoom suave a la pantalla LED detrás de la banda (~1,7 s), 2) desliza al plano frontal del personaje
+      const lp = this._ledWorldPos();
+      const k = smooth01((g.t - 1.75) / 1.35);
+      const drift = Math.sin(g.t * 0.35) * 0.18;
+      const sx = 0.9 + drift, sy = lp.y + 1.9, sz = lp.z + 15.2;
+      if (k <= 0) {
+        g.pos.set(sx, sy, sz);
+        g.look.set(lp.x, lp.y - 0.55, lp.z);
+        return;
+      }
+      g._cx = p.x; // se calcula abajo y se mezcla
+      g._k = k;
+    } else g._k = 1;
     // Plano medio frontal de cuerpo entero desde delante (hacia donde mira, el público en z=14),
     // eligiendo una sola vez el ángulo sin otros bailarines ni postes delante, y siguiéndolo suave.
     if (!g.cam || g.camFor !== g.dancer || (g.t - (g.camT || 0) > 1.2 && g.cam.score > 3)) {
@@ -603,6 +709,15 @@ export class DancerManager {
       p.z + g.cam.dz * dd - g.cam.dx * drift
     );
     g.look.set(p.x, p.y + 1.5 * sc, p.z);
+    if (g.screenPhase && g._k < 1) {
+      const lp = this._ledWorldPos();
+      const drift = Math.sin(g.t * 0.35) * 0.18;
+      const k = g._k;
+      const cx = g.pos.x, cy = g.pos.y, cz = g.pos.z;
+      const lx = g.look.x, ly = g.look.y, lz = g.look.z;
+      g.pos.set(0.9 + drift + (cx - 0.9 - drift) * k, lp.y + 1.9 + (cy - lp.y - 1.9) * k, lp.z + 15.2 + (cz - lp.z - 15.2) * k);
+      g.look.set(lp.x + (lx - lp.x) * k, lp.y - 0.55 + (ly - lp.y + 0.55) * k, lp.z + (lz - lp.z) * k);
+    }
   }
 
   _chooseFrontCam(d) {
@@ -792,7 +907,7 @@ export class DancerManager {
         const d = this.entranceQueue.shift();
         if (this.dancers.includes(d)) group.push(d);
       }
-      if (group.length) this.cine = { targets: group, t: 0, blend: 0, pos: new THREE.Vector3(), look: new THREE.Vector3(), hold: 0 };
+      if (group.length) this.cine = { targets: group, t: 0, blend: 0, pos: new THREE.Vector3(), look: new THREE.Vector3(), hold: 0, screenPhase: !!this._ledWorldPos() };
     }
     const c = this.cine;
     if (!c) return;
@@ -825,6 +940,16 @@ export class DancerManager {
     look.y = 1.7;
     c.pos.set(-11.6, 5.3, 20.6);
     look.set(-6.0, 1.75, 11.6);
+    if (c.screenPhase) {
+      const lp = this._ledWorldPos();
+      const k = smooth01((c.t - 1.7) / 1.35);
+      if (k < 1) {
+        const drift = Math.sin(c.t * 0.35) * 0.18;
+        const cx = c.pos.x, cy = c.pos.y, cz = c.pos.z, lx = look.x, ly = look.y, lz = look.z;
+        c.pos.set(0.9 + drift + (cx - 0.9 - drift) * k, lp.y + 1.9 + (cy - lp.y - 1.9) * k, lp.z + 15.2 + (cz - lp.z - 15.2) * k);
+        look.set(lp.x + (lx - lp.x) * k, lp.y - 0.55 + (ly - lp.y + 0.55) * k, lp.z + (lz - lp.z) * k);
+      }
+    }
   }
 
   // ---- ACCIONES DE REGALOS ----
@@ -1080,31 +1205,76 @@ export class DancerManager {
     }
   }
 
+  // Movimiento con inercia: la velocidad se amortigua hacia el destino (sin tirones) + separación suave
+  _steer(d, tx, tz, dt, omega = 3.2) {
+    if (d.vx == null) { d.vx = 0; d.vz = 0; }
+    let rx = 0, rz = 0;
+    const sd = Math.max(1, d.curScale || 1);
+    for (const o of this.dancers) {
+      if (o === d || o.state === 'sucked' || o.state === 'enter') continue;
+      const dx = d.root.position.x - o.root.position.x;
+      const dz = d.root.position.z - o.root.position.z;
+      const dist = Math.hypot(dx, dz);
+      const md = 0.78 * (sd + Math.max(1, o.curScale || 1));
+      if (dist < md && dist > 1e-3) {
+        const f = (md - dist) / md;
+        rx += (dx / dist) * f * 1.6;
+        rz += (dz / dist) * f * 1.6;
+      }
+    }
+    let wantVx = (tx - d.root.position.x) * omega + rx;
+    let wantVz = (tz - d.root.position.z) * omega + rz;
+    const sp = Math.hypot(wantVx, wantVz);
+    if (sp > 5.5) { wantVx *= 5.5 / sp; wantVz *= 5.5 / sp; }
+    const k = 1 - Math.exp(-5.0 * dt);
+    d.vx += (wantVx - d.vx) * k;
+    d.vz += (wantVz - d.vz) * k;
+    d.root.position.x += d.vx * dt;
+    d.root.position.z += d.vz * dt;
+  }
+
   _updateWaiting(dt, t) {
     if (!this.queueSlots) return;
     const rectW = this.tagsContainer.clientWidth || 1080;
     const rectH = this.tagsContainer.clientHeight || 1920;
     for (const w of this.waiting) {
-      const slot = this.queueSlots[Math.min(w.slot, this.queueSlots.length - 1)];
-      const sway = Math.sin(t * 0.6 + w.phase) * 0.12;
+      const list = w.zone === 'outside' ? this.outsideSlots : this.queueSlots;
+      const slot = list[Math.min(w.slot, list.length - 1)];
       const ddx = slot.x - w.root.position.x, ddz = slot.z - w.root.position.z;
-      w.root.position.x += ddx * Math.min(1, dt * 2.2);
-      w.root.position.z += ddz * Math.min(1, dt * 2.2);
+      const kw = 1 - Math.exp(-2.6 * dt);
+      w.root.position.x += ddx * kw;
+      w.root.position.z += ddz * kw;
       const moving = Math.hypot(ddx, ddz) > 0.08;
-      void sway;
-      w.root.position.y = moving ? Math.abs(Math.sin(t * 8 + w.phase)) * 0.14 : Math.abs(Math.sin(t * 2.2 + w.phase)) * 0.05;
-      // miran hacia la puerta (hacia -z) con pequeños giros de impaciencia
-      const gpw = this.arena.detail.gatePos;
-      w.root.rotation.y = Math.atan2(gpw.x - w.root.position.x, gpw.z - w.root.position.z) + Math.sin(t * 0.9 + w.phase) * 0.25;
-      w.root.rotation.z = Math.sin(t * 2.2 + w.phase) * 0.05;
+      const baseY = slot.y || 0;
+      // fuera de la valla: saltitos, saludos e intentos de asomarse, por turnos
+      let hop = 0, tilt = 0, lean = 0;
+      if (w.zone === 'outside') {
+        const cyc = (t * 0.23 + w.phase) % 3;
+        if (cyc < 1) hop = Math.abs(Math.sin(t * 6.5 + w.phase)) * 0.42;
+        else if (cyc < 2) { hop = Math.abs(Math.sin(t * 3.2 + w.phase)) * 0.12; tilt = Math.sin(t * 7 + w.phase) * 0.12; }
+        else { lean = 0.16 + Math.sin(t * 2.4 + w.phase) * 0.06; hop = Math.abs(Math.sin(t * 2.4 + w.phase)) * 0.06; }
+      } else {
+        hop = moving ? Math.abs(Math.sin(t * 8 + w.phase)) * 0.14 : Math.abs(Math.sin(t * 2.2 + w.phase)) * 0.05;
+      }
+      if (w.hopJoin > 0) { w.hopJoin = Math.max(0, w.hopJoin - dt * 0.9); hop += Math.sin((1 - w.hopJoin) * Math.PI) * 0.5; }
+      w.root.position.y = baseY + (moving && w.zone === 'outside' ? Math.abs(Math.sin(t * 8 + w.phase)) * 0.14 : hop);
+      let wantYaw;
+      if (w.zone === 'outside') wantYaw = Math.atan2(-w.root.position.x, -w.root.position.z) + Math.sin(t * 0.8 + w.phase) * 0.18;
+      else {
+        const gpw = this.arena.detail.gatePos;
+        wantYaw = Math.atan2(gpw.x - w.root.position.x, gpw.z - w.root.position.z) + Math.sin(t * 0.9 + w.phase) * 0.25;
+      }
+      w.root.rotation.y = dampAngle(w.root.rotation.y, wantYaw, 4.5, dt);
+      w.root.rotation.z = tilt || Math.sin(t * 2.2 + w.phase) * 0.05;
+      w.root.rotation.x = lean;
       const cineOnHide = this.cine && this.cine.blend > 0.22;
-      w.root.visible = !cineOnHide;
+      w.root.visible = w.zone === 'outside' ? true : !cineOnHide;
       const sc = w.baseScale * Math.min(1, w.root.scale.x / w.baseScale + dt * 2);
       w.root.scale.setScalar(sc);
       if (w.kind === 'tornado') this._animTornadoChar(w.model, t * 0.6, w.phase, false);
       else animCharacter(w.model, t * 0.8 + w.phase, 0.6, '', 0.2);
       if (w.tag) {
-        this._proj.set(w.root.position.x, w.root.position.y + w.headOffset + 0.3, w.root.position.z);
+        this._proj.set(w.root.position.x, w.root.position.y + w.headOffset * w.baseScale / Math.max(0.01, w.baseScale) + 0.3, w.root.position.z);
         this._proj.project(this.camera);
         if (this._proj.z > 1) w.tag.el.style.opacity = '0';
         else {
@@ -1119,6 +1289,7 @@ export class DancerManager {
   }
 
   update(dt, t) {
+    dt = Math.min(0.05, Math.max(0.0005, dt || 0.016));
     this.parts.update(dt);
     this.rings.update(dt);
     this._updateCine(dt);
@@ -1252,7 +1423,11 @@ export class DancerManager {
         const bnc = this.arena.detail && this.arena.detail.bouncer;
         if (bnc && d.path && d.path.length >= 4) {
           if (d.gateU == null) {
-            const a = d.path[0].distanceTo(d.path[1]);
+            let a = 0;
+            const gpG = this.arena.detail.gatePos;
+            let gi = 1, bd = Infinity;
+            for (let k = 1; k < d.path.length - 1; k++) { const dd = Math.hypot(d.path[k].x - gpG.x, d.path[k].z - gpG.z); if (dd < bd) { bd = dd; gi = k; } }
+            for (let k = 1; k <= gi; k++) a += d.path[k].distanceTo(d.path[k - 1]);
             d.gateU = d.pathLen > 0 ? a / d.pathLen : 0.35;
           }
           const eNow = u < 0.5 ? 2 * u * u : 1 - Math.pow(-2 * u + 2, 2) / 2;
@@ -1278,7 +1453,8 @@ export class DancerManager {
         const prev = this._tmpA.copy(d.root.position);
         this._pathPoint(d.path, e, this._tmpB);
         const dx = this._tmpB.x - prev.x, dz = this._tmpB.z - prev.z;
-        d.root.position.set(this._tmpB.x, Math.abs(Math.sin(d.stateT * 9 + d.phase)) * 0.16, this._tmpB.z);
+        const gy = (d.fromOutsideY || 0) * (1 - smooth01(e / 0.45));
+        d.root.position.set(this._tmpB.x, gy + Math.abs(Math.sin(d.stateT * 9 + d.phase)) * 0.16, this._tmpB.z);
         if (dx * dx + dz * dz > 1e-6) {
           const want = Math.atan2(dx, dz);
           let diff = want - d.root.rotation.y; diff = Math.atan2(Math.sin(diff), Math.cos(diff));
@@ -1330,7 +1506,7 @@ export class DancerManager {
         }
       } else if (d.state === 'sing') {
         d.root.position.lerp(new THREE.Vector3(0, 1.35, -9.8), Math.min(1, dt * 6));
-        d.root.rotation.y = Math.sin(t * 2.2) * 0.35;
+        d.yawWant = Math.sin(t * 2.2) * 0.35; d.yawSet = true;
         d.root.position.y = 1.35 + Math.abs(Math.sin(t * 7.2 + d.phase)) * 0.32;
       } else if (d.state === 'wedding' && this.weddingPair) {
         const idx = this.weddingPair[0] === d ? -1 : 1;
@@ -1338,7 +1514,7 @@ export class DancerManager {
         const tz = 0.2;
         d.root.position.lerp(new THREE.Vector3(tx, 0, tz), Math.min(1, dt * 5));
         d.root.position.y = Math.abs(Math.sin(t * 5.6 + idx)) * 0.35;
-        d.root.rotation.y = -idx * 0.85 + Math.sin(t * 2.5) * 0.25;
+        d.yawWant = -idx * 0.85 + Math.sin(t * 2.5) * 0.25; d.yawSet = true;
       } else {
         const me = this.miniEvent;
         const isFrozen = me && me.type === 'freeze' && me.t >= 2.8 && me.t < 6.0;
@@ -1351,18 +1527,20 @@ export class DancerManager {
             const side = me.targets[0] === d ? -1 : 1;
             const tx = side * 1.55;
             const tz = 0.35;
-            d.root.position.x += (tx - d.root.position.x) * Math.min(1, dt * 5.5);
-            d.root.position.z += (tz - d.root.position.z) * Math.min(1, dt * 5.5);
-            const turn = Math.floor(me.t / 1.8) % 2 === (side < 0 ? 0 : 1);
-            d.root.position.y = Math.abs(Math.sin(t * 9.5 + d.phase)) * (turn ? 0.95 : 0.25);
-            d.root.rotation.y = (side < 0 ? Math.PI * 0.5 : -Math.PI * 0.5) + (turn ? t * 7 : 0);
-            d.root.rotation.z = Math.sin(t * 10 + d.phase) * (turn ? 0.22 : 0.08);
+            this._steer(d, tx, tz, dt, 3.4);
+            const cycD = me.t / 1.8;
+            const half = Math.floor(cycD) % 2 === (side < 0 ? 0 : 1);
+            const frD = cycD - Math.floor(cycD);
+            const turnW = half ? smooth01(frD / 0.18) * (1 - smooth01((frD - 0.82) / 0.18)) : 0;
+            d.duelSpin = (d.duelSpin || 0) + dt * 7 * turnW;
+            d.root.position.y = Math.abs(Math.sin(t * 9.5 + d.phase)) * (0.25 + 0.7 * turnW);
+            d.yawWant = (side < 0 ? Math.PI * 0.5 : -Math.PI * 0.5) + d.duelSpin; d.yawSet = true;
+            d.root.rotation.z = Math.sin(t * 10 + d.phase) * (0.08 + 0.14 * turnW);
             d.root.rotation.x = 0;
           } else if (isSpot) {
-            d.root.position.x += (0 - d.root.position.x) * Math.min(1, dt * 4.5);
-            d.root.position.z += (1.2 - d.root.position.z) * Math.min(1, dt * 4.5);
+            this._steer(d, 0, 1.2, dt, 3.0);
             d.root.position.y = Math.abs(Math.sin(t * 8.4 + d.phase)) * 0.72;
-            d.root.rotation.y = t * 2.2;
+            d.yawWant = t * 2.2; d.yawSet = true;
             d.root.rotation.z = Math.sin(t * 8.4) * 0.16;
             d.root.rotation.x = 0;
           } else if (inConga) {
@@ -1371,10 +1549,9 @@ export class DancerManager {
             const rad = 6.2;
             const tx = Math.cos(ang) * rad;
             const tz = Math.sin(ang) * rad;
-            d.root.position.x += (tx - d.root.position.x) * Math.min(1, dt * 5);
-            d.root.position.z += (tz - d.root.position.z) * Math.min(1, dt * 5);
+            this._steer(d, tx, tz, dt, 3.2);
             d.root.position.y = Math.abs(Math.sin(t * 7.8 - idx * 0.45)) * 0.42;
-            d.root.rotation.y = Math.atan2(-Math.sin(ang), Math.cos(ang));
+            d.yawWant = Math.atan2(-Math.sin(ang), Math.cos(ang)); d.yawSet = true;
             d.root.rotation.z = Math.sin(t * 7.8 - idx * 0.45) * 0.16;
             d.root.rotation.x = 0;
           } else {
@@ -1387,99 +1564,119 @@ export class DancerManager {
               tx += Math.sin(t * 5.2 + d.phase) * 0.45;
               tz += Math.cos(t * 5.2 + d.phase) * 0.25;
             }
-            d.root.position.x += (tx - d.root.position.x) * Math.min(1, dt * 5);
-            d.root.position.z += (tz - d.root.position.z) * Math.min(1, dt * 5);
+            this._steer(d, tx, tz, dt, 3.2);
             const baseYaw = Math.atan2(-d.root.position.x, 14 - d.root.position.z);
             d.root.rotation.x = 0;
 
             if (st === 'robot') {
-              const step = Math.floor(t * 4.2 + d.phase);
-              d.root.position.y = (step % 2) * 0.16 + d.hopBoost * 0.35;
-              d.root.rotation.y = baseYaw + ((step % 3) - 1) * 0.55;
-              d.root.rotation.z = ((step % 2) ? 0.14 : -0.14);
+              const sf = t * 4.2 + d.phase;
+              const step = Math.floor(sf);
+              const fr = smooth01((sf - step - 0.55) / 0.45);
+              const yA = (step % 2), yB = ((step + 1) % 2);
+              d.root.position.y = (yA + (yB - yA) * fr) * 0.16 + d.hopBoost * 0.35;
+              const aA = ((step % 3) - 1) * 0.55, aB = (((step + 1) % 3) - 1) * 0.55;
+              d.yawWant = baseYaw + aA + shortestAngle(aA, aB) * fr; d.yawSet = true;
+              const zA = (step % 2) ? 0.14 : -0.14;
+              d.root.rotation.z = zA * (1 - 2 * fr);
             } else if (st === 'salsa') {
               d.root.position.y = Math.abs(Math.sin(t * 8.2 + d.phase)) * (0.28 + d.hopBoost * 0.45);
-              d.root.rotation.y = baseYaw + Math.sin(t * 4.1 + d.phase) * 0.85;
+              d.yawWant = baseYaw + Math.sin(t * 4.1 + d.phase) * 0.85; d.yawSet = true;
               d.root.rotation.z = Math.sin(t * 8.2 + d.phase) * 0.16;
             } else if (st === 'twist') {
               d.root.position.y = Math.abs(Math.sin(t * 6.4 + d.phase)) * (0.22 + d.hopBoost * 0.4);
-              d.root.rotation.y = baseYaw + Math.sin(t * 9.6 + d.phase) * 0.95;
+              d.yawWant = baseYaw + Math.sin(t * 9.6 + d.phase) * 0.95; d.yawSet = true;
               d.root.rotation.z = Math.cos(t * 9.6 + d.phase) * 0.12;
             } else if (st === 'break') {
               const cyc = (t * 0.6 + d.phase) % 3.2;
               if (cyc < 0.9) {
-                d.root.position.y = Math.sin((cyc / 0.9) * Math.PI) * 0.85;
-                d.root.rotation.y = baseYaw + (cyc / 0.9) * Math.PI * 4;
-                d.root.rotation.z = 0.22;
+                const ub = cyc / 0.9;
+                const eb = ub * ub * (3 - 2 * ub);
+                d.root.position.y = Math.sin(ub * Math.PI) * 0.85;
+                d.yawWant = baseYaw + eb * Math.PI * 4; d.yawSet = true;
+                d.root.rotation.z = 0.22 * Math.sin(ub * Math.PI);
               } else {
                 d.root.position.y = Math.abs(Math.sin(t * 6.8 + d.phase)) * (0.34 + d.hopBoost * 0.5);
-                d.root.rotation.y = baseYaw + Math.sin(t * 3.4 + d.phase) * 0.35;
+                d.yawWant = baseYaw + Math.sin(t * 3.4 + d.phase) * 0.35; d.yawSet = true;
                 d.root.rotation.z = Math.sin(t * 6.8 + d.phase) * 0.11;
               }
             } else if (st === 'jump') {
               const j = Math.pow(Math.abs(Math.sin(t * 5.2 + d.phase)), 1.4);
               d.root.position.y = j * (0.78 + d.hopBoost * 0.55);
-              d.root.rotation.y = baseYaw + Math.sin(t * 2.6 + d.phase) * 0.3;
+              d.yawWant = baseYaw + Math.sin(t * 2.6 + d.phase) * 0.3; d.yawSet = true;
               d.root.rotation.z = Math.sin(t * 5.2 + d.phase) * 0.08;
               d.root.scale.set(sc * (1.06 - j * 0.1), sc * (0.92 + j * 0.16), sc * (1.06 - j * 0.1));
             } else {
               // hiphop: doble rebote rítmico con balanceo
               const beat2 = Math.abs(Math.sin(t * 6.6 + d.phase)) + Math.abs(Math.sin(t * 13.2 + d.phase)) * 0.25;
               d.root.position.y = beat2 * (0.28 + d.hopBoost * 0.45);
-              d.root.rotation.y = baseYaw + Math.sin(t * 3.3 + d.phase) * 0.42;
+              d.yawWant = baseYaw + Math.sin(t * 3.3 + d.phase) * 0.42; d.yawSet = true;
               d.root.rotation.z = Math.sin(t * 3.3 + d.phase) * 0.15;
               d.root.rotation.x = Math.sin(t * 6.6 + d.phase) * 0.08;
             }
           }
         }
 
-        // Acrobacia / movimiento especial activo (regalo o comando por chat)
+        // Acrobacia / movimiento especial activo (regalo o comando por chat), mezclada suavemente con el baile
         if (d.trick) {
           d.trick.t += dt;
           const u = Math.min(1, d.trick.t / d.trick.dur);
           const mv = d.trick.move;
+          const tw = smooth01(u / 0.14) * smooth01((1 - u) / 0.14);
+          const baseY = d.root.position.y, baseRX = d.root.rotation.x, baseRZ = d.root.rotation.z;
+          const mix = (a, b) => a + (b - a) * tw;
           if (mv === 'backflip') {
-            d.root.position.y = Math.sin(u * Math.PI) * 3.1;
-            d.root.rotation.x = -u * Math.PI * 2;
-            d.root.rotation.z = 0;
+            d.root.position.y = mix(baseY, Math.sin(u * Math.PI) * 3.1);
+            d.root.rotation.x = mix(baseRX, -smooth01(u) * Math.PI * 2);
+            d.root.rotation.z = mix(baseRZ, 0);
           } else if (mv === 'superjump') {
             const h = Math.sin(u * Math.PI);
-            d.root.position.y = h * 4.4;
-            d.root.scale.set(sc * (1.14 - h * 0.2), sc * (0.84 + h * 0.34), sc * (1.14 - h * 0.2));
+            d.root.position.y = mix(baseY, h * 4.4);
+            d.root.scale.set(sc * (1 + (0.14 - h * 0.2) * tw), sc * (1 + (-0.16 + h * 0.34) * tw), sc * (1 + (0.14 - h * 0.2) * tw));
             if (u > 0.9 && !d.trick.ringDone) {
               d.trick.ringDone = true;
               this.rings.spawn(d.root.position.x, d.root.position.z, 0.5, 4.2, 0xffd23f, 0.65, 0.95, 0.14);
             }
           } else if (mv === 'spin') {
-            d.root.position.y = Math.sin(u * Math.PI) * 1.4;
-            d.root.rotation.y += dt * 16;
-            d.root.rotation.z = Math.sin(u * Math.PI) * 0.25;
+            d.root.position.y = mix(baseY, Math.sin(u * Math.PI) * 1.4);
+            // giro con aceleración y frenada suaves (integral de una curva suave)
+            const spinAng = Math.PI * 2 * 2.2 * (u - Math.sin(u * Math.PI * 2) / (Math.PI * 2));
+            if (d.trick.spinPrev == null) { d.trick.spinPrev = 0; d.trick.yaw0 = d.root.rotation.y; }
+            d.root.rotation.y += spinAng - d.trick.spinPrev;
+            d.trick.spinPrev = spinAng;
+            d.root.rotation.z = mix(baseRZ, Math.sin(u * Math.PI) * 0.25);
           } else if (mv === 'worm') {
-            d.root.position.y = Math.abs(Math.sin(u * Math.PI * 4)) * 0.95;
-            d.root.rotation.x = Math.sin(u * Math.PI * 4) * 0.72;
+            d.root.position.y = mix(baseY, Math.abs(Math.sin(u * Math.PI * 4)) * 0.95);
+            d.root.rotation.x = mix(baseRX, Math.sin(u * Math.PI * 4) * 0.72);
           } else if (mv === 'moonwalk') {
             const slide = Math.sin(u * Math.PI) * 2.2;
-            d.root.position.x = d.trick.startX + Math.sin(d.phase) * slide;
-            d.root.position.z = d.trick.startZ - Math.cos(d.phase) * slide * 0.7;
-            d.root.position.y = Math.abs(Math.sin(u * Math.PI * 6)) * 0.14;
-            d.root.rotation.z = Math.sin(u * Math.PI * 6) * 0.12;
+            d.root.position.x = mix(d.root.position.x, d.trick.startX + Math.sin(d.phase) * slide);
+            d.root.position.z = mix(d.root.position.z, d.trick.startZ - Math.cos(d.phase) * slide * 0.7);
+            d.root.position.y = mix(baseY, Math.abs(Math.sin(u * Math.PI * 6)) * 0.14);
+            d.root.rotation.z = mix(baseRZ, Math.sin(u * Math.PI * 6) * 0.12);
           } else if (mv === 'kiss') {
-            d.root.position.y = Math.sin(u * Math.PI) * 0.85;
-            d.root.rotation.y = Math.atan2(-d.root.position.x, 14 - d.root.position.z);
+            d.root.position.y = mix(baseY, Math.sin(u * Math.PI) * 0.85);
+            d.yawWant = Math.atan2(-d.root.position.x, 14 - d.root.position.z); d.yawSet = true;
             d.root.rotation.x = -Math.sin(u * Math.PI) * 0.2;
             if (Math.random() < dt * 14) {
               this.parts.emit({ x: d.root.position.x + (Math.random() - 0.5) * 0.9, y: d.root.position.y + 1.8, z: d.root.position.z + 0.5, vy: 2.2, life: 0.75, size: 0.34, color: 0xff5c93, shape: 1, g: -0.4 });
             }
           } else if (mv === 'vippose') {
-            d.root.position.y = Math.sin(u * Math.PI) * 1.65;
-            d.root.rotation.y = Math.atan2(-d.root.position.x, 14 - d.root.position.z) + Math.sin(u * Math.PI * 2) * 0.35;
-            d.root.scale.setScalar(sc * (1 + Math.sin(u * Math.PI) * 0.24));
+            d.root.position.y = mix(baseY, Math.sin(u * Math.PI) * 1.65);
+            d.yawWant = Math.atan2(-d.root.position.x, 14 - d.root.position.z) + Math.sin(u * Math.PI * 2) * 0.35; d.yawSet = true;
+            d.root.scale.setScalar(sc * (1 + Math.sin(u * Math.PI) * 0.24 * tw));
           }
           if (u >= 1) {
             d.trick = null;
-            d.root.rotation.x = 0;
           }
         }
+      }
+
+      // Giro suave hacia la orientación deseada (camino angular más corto, exponencial)
+      if (d.yawSet) {
+        if (!(d.trick && d.trick.move === 'spin')) {
+          d.root.rotation.y = dampAngle(d.root.rotation.y, d.yawWant, d.trick ? 6 : 7.5, dt);
+        }
+        d.yawSet = false;
       }
 
       if (d.kind === 'tornado') {

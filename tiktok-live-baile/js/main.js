@@ -712,6 +712,9 @@ function handleLiveEvent(ev) {
 
     if (dancers.tornadoState.active && act.id !== 'tornado') return;
 
+    const LED_TXT = { unirse: '🌹 ¡ENTRA A BAILAR!', dorado: '✨ ¡TRAJE DORADO!', gigante: '🚀 ¡GIGANTE!', manteo: '🙌 ¡AL MANTEO!', cantar: '🎤 ¡A CANTAR!', banda: '🥁 ¡LA BANDA!', boda: '💍 ¡BODA VIP!', tornado: '🌪️ ¡TORNADO!' };
+    dancers.showLedGift(ev.user, LED_TXT[act.id] || act.giftName, act.accent);
+
     switch (act.id) {
       case 'unirse': {
         const res = dancers.requestJoin(ev.user);
@@ -791,6 +794,7 @@ function handleLiveEvent(ev) {
     liveViewers += 1;
     if (ttViewersNum) ttViewersNum.textContent = String(liveViewers);
     pushChatLine(`<span class="tt-chat-join">👋 <b>${esc(ev.user)}</b> se ha unido</span>`);
+    dancers.noteJoin(ev.user);
   } else if (ev.type === 'follow') {
     pushChatLine(`<span class="tt-chat-gift">💜 ${esc(ev.user)} empezó a seguirte</span>`);
     spawnLikeHearts(6);

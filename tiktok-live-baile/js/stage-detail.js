@@ -279,7 +279,68 @@ export function buildStageDetail(scene, root, anims, opts = {}) {
     B.add(G.box, M.blackMetal, [s * 5.75, TOP + 2.75, SZ - SD / 2 + 0.45], [0, -s * 0.35, 0], [1.7, 4.7, 0.16]);
   }
   let ledLast = -1;
+  const ledGift = { user: '', action: '', accent: '#ffd23f', t0: -1, pending: false, dur: 4.6 };
+  function ledText(g, txt, x, y, size, fill, stroke) {
+    g.font = 'bold ' + size + 'px Fredoka, sans-serif';
+    g.textAlign = 'center'; g.textBaseline = 'middle';
+    g.lineJoin = 'round';
+    if (stroke) { g.strokeStyle = stroke; g.lineWidth = Math.max(4, size * 0.16); g.strokeText(txt, x, y); }
+    g.fillStyle = fill; g.fillText(txt, x, y);
+  }
+  function fitSize(g, txt, maxW, size) {
+    g.font = 'bold ' + size + 'px Fredoka, sans-serif';
+    const w = g.measureText(txt).width;
+    return w > maxW ? Math.max(18, Math.floor(size * maxW / w)) : size;
+  }
+  function drawLedGift(t, gt) {
+    const g = ledG, W = 512, H = 256;
+    const flash = Math.max(0, 1 - gt / 0.45);
+    const hue = (t * 60) % 360;
+    const bg = g.createRadialGradient(W / 2, H / 2, 20, W / 2, H / 2, W * 0.6);
+    bg.addColorStop(0, 'hsl(' + hue + ', 95%, 42%)');
+    bg.addColorStop(1, 'hsl(' + ((hue + 60) % 360) + ', 90%, 16%)');
+    g.fillStyle = bg; g.fillRect(0, 0, W, H);
+    g.save(); g.translate(W / 2, H / 2); g.rotate(t * 0.6);
+    for (let i = 0; i < 14; i++) {
+      g.rotate(Math.PI * 2 / 14);
+      g.fillStyle = i % 2 ? 'rgba(255,255,255,0.10)' : 'rgba(255,230,120,0.16)';
+      g.beginPath(); g.moveTo(0, 0); g.lineTo(W, -26); g.lineTo(W, 26); g.closePath(); g.fill();
+    }
+    g.restore();
+    const bars = 32, bw = W / bars;
+    for (let i = 0; i < bars; i++) {
+      const v = 0.4 + 0.3 * Math.sin(t * 7 + i * 0.6) + 0.25 * Math.sin(t * 11 + i * 1.1);
+      const h = Math.max(6, v * H * 0.22);
+      g.fillStyle = 'hsla(' + ((hue + i * 11) % 360) + ', 100%, 68%, 0.9)';
+      g.fillRect(i * bw + 3, H - h, bw - 6, h);
+    }
+    const pop = 1 + Math.sin(Math.min(1, gt / 0.5) * Math.PI) * 0.18;
+    const name = '@' + ledGift.user;
+    ledText(g, '🎁 ¡GRACIAS!', W / 2, 40, 30, '#fff6c8', 'rgba(60,10,60,0.9)');
+    ledText(g, name, W / 2, 112, fitSize(g, name, W * 0.86, Math.round(74 * pop)), '#ffffff', '#ff2f92');
+    const act = ledGift.action || '';
+    ledText(g, act, W / 2, 186, fitSize(g, act, W * 0.86, 46), ledGift.accent || '#ffd23f', 'rgba(30,5,50,0.95)');
+    for (let i = 0; i < 16; i++) {
+      const ph = (t * 1.6 + i * 0.37) % 1;
+      const x = (i * 97) % W, y = (i * 53 + 256) % H;
+      const r = (1 - ph) * 9 + 2;
+      g.fillStyle = 'rgba(255,255,255,' + ((1 - ph) * 0.9) + ')';
+      g.beginPath();
+      for (let k = 0; k < 8; k++) { const rr = k % 2 ? r * 0.35 : r; const a = k / 8 * Math.PI * 2; const px = x + Math.cos(a) * rr, py = y + Math.sin(a) * rr; k ? g.lineTo(px, py) : g.moveTo(px, py); }
+      g.closePath(); g.fill();
+    }
+    if (flash > 0) { g.fillStyle = 'rgba(255,255,255,' + (flash * 0.75) + ')'; g.fillRect(0, 0, W, H); }
+    const left = ledGift.dur - gt;
+    if (left < 0.5) { g.fillStyle = 'rgba(20,5,40,' + ((1 - left / 0.5) * 0.6) + ')'; g.fillRect(0, 0, W, H); }
+  }
   function drawLed(t, band) {
+    if (ledGift.pending) { ledGift.pending = false; ledGift.t0 = t; }
+    if (ledGift.t0 >= 0 && t - ledGift.t0 < ledGift.dur) {
+      drawLedGift(t, t - ledGift.t0);
+      g_grid();
+      ledTex.needsUpdate = true;
+      return;
+    }
     const g = ledG, W = 512, H = 256;
     const hue = (t * 18) % 360;
     const bg = g.createLinearGradient(0, 0, W, H);
@@ -298,15 +359,25 @@ export function buildStageDetail(scene, root, anims, opts = {}) {
     const beat = Math.pow(Math.max(0, Math.sin(t * 2.1 * Math.PI)), 3);
     g.strokeStyle = 'rgba(255,255,255,0.55)'; g.lineWidth = 5;
     for (let k = 0; k < 3; k++) { g.beginPath(); g.arc(W / 2, H * 0.42, 30 + k * 26 + beat * 18, 0, 7); g.stroke(); }
+    const msgOn = (t % 8) < 4.6;
+    if (msgOn) {
+      const pulse = 1 + Math.sin(t * 5) * 0.04;
+      ledText(g, '🌹 ¡MANDA UNA ROSA', W / 2, H * 0.30, Math.round(50 * pulse), '#ffffff', '#ff2f92');
+      ledText(g, 'PARA ENTRAR! 🕺', W / 2, H * 0.56, Math.round(50 * pulse), '#ffe875', '#7a1a6a');
+    } else {
     // estrella central
     g.fillStyle = '#ffe875'; g.beginPath();
     for (let i = 0; i < 10; i++) { const r = i % 2 ? 14 : 32; const a = i / 10 * Math.PI * 2 - Math.PI / 2 + t * 0.6; const x = W / 2 + Math.cos(a) * r, y = H * 0.42 + Math.sin(a) * r; i ? g.lineTo(x, y) : g.moveTo(x, y); }
     g.closePath(); g.fill();
-    // rejilla de píxeles LED
+    }
+    g_grid();
+    ledTex.needsUpdate = true;
+  }
+  function g_grid() {
+    const g = ledG, W = 512, H = 256;
     g.fillStyle = 'rgba(0,0,0,0.28)';
     for (let x = 0; x < W; x += 8) g.fillRect(x, 0, 2, H);
     for (let y = 0; y < H; y += 8) g.fillRect(0, y, W, 2);
-    ledTex.needsUpdate = true;
   }
 
   // ---------- Estructura truss (torres + puente superior + puente trasero) ----------
@@ -1470,6 +1541,14 @@ export function buildStageDetail(scene, root, anims, opts = {}) {
     setBand(on) { bandOn = !!on; },
     setSing(on) { singOn = !!on; },
     bouncer: bouncerApi,
+    ledScreen: ledWall,
+    showLedGift(user, action, accent) {
+      ledGift.user = String(user || '').slice(0, 22);
+      ledGift.action = action || '';
+      ledGift.accent = accent || '#ffd23f';
+      ledGift.pending = true;
+      ledLast = -1;
+    },
     gate,
     setQualityLevel(lvl) { qualityLevel = lvl; }
   };
