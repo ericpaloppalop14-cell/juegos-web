@@ -844,3 +844,75 @@ body.theme-estadio #cta-bar {
   background: linear-gradient(90deg, rgba(5, 150, 105, 0.92), rgba(2, 132, 199, 0.92));
   border-color: rgba(63, 224, 176, 0.7);
 }
+
+/* ===== EST-19: HUD pegado a los bordes + simulador oculto en cajón compacto inferior ===== */
+#howto { top: 150px; gap: 4px; }
+.howto-step { min-height: 26px; padding: 1px 5px; }
+.howto-step b { flex-basis: 18px; height: 18px; font-size: 11px; }
+#taptap-box { top: 184px; width: 150px; padding: 3px 7px; }
+#leaderboard { top: 184px !important; width: 156px; max-width: 156px; padding: 3px 7px; }
+#event-banner { top: 236px; }
+#gift-toast { top: 236px; }
+#tt-chat-feed { bottom: 14px; max-height: 96px; width: 58%; }
+#cta-bar { bottom: 112px; }
+
+#sim-dock {
+  left: 8px;
+  right: auto;
+  bottom: 8px;
+  align-items: flex-start;
+  z-index: 30;
+}
+#sim-toggle {
+  padding: 3px 8px;
+  font-size: 10px;
+  opacity: 0.62;
+  background: rgba(16, 8, 44, 0.6);
+  border-width: 1px;
+  box-shadow: none;
+}
+#sim-toggle:hover { opacity: 1; }
+#sim-panel {
+  position: absolute;
+  left: 0;
+  bottom: 0;
+  width: calc(min(100vw, calc(100vh * 9 / 16)) - 16px);
+  max-height: 24%;
+  overflow-y: auto;
+  background: rgba(12, 5, 32, 0.62);
+  border: 1px solid rgba(37, 244, 238, 0.45);
+  border-radius: 12px;
+  padding: 6px 8px;
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+  box-shadow: 0 -4px 18px rgba(0, 0, 0, 0.35);
+}
+.sim-head { margin-bottom: 5px; }
+#sim-actions { grid-template-columns: repeat(4, 1fr); gap: 4px; }
+.sim-btn { font-size: 9.5px; padding: 4px 4px; text-align: center; background: rgba(44, 21, 96, 0.7); }
+#sim-close {
+  margin-left: auto;
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  border: 1px solid rgba(255, 255, 255, 0.5);
+  background: rgba(254, 44, 85, 0.75);
+  color: #fff;
+  font-family: inherit;
+  font-size: 13px;
+  font-weight: 800;
+  cursor: pointer;
+  line-height: 1;
+}
+.sim-head { justify-content: flex-start; }
+/* Sim discreto en la esquina inferior derecha (la izquierda la ocupa el chat de la demo) */
+#sim-dock { left: auto; right: 8px; bottom: 8px; align-items: flex-end; }
+#sim-panel { left: auto; right: 0; }
+#tt-chat-feed { bottom: 12px; }
+#howto { top: 192px; }
+#taptap-box { top: 226px; }
+#leaderboard { top: 226px !important; }
+#event-banner { top: 300px; }
+#gift-toast { top: 300px; }
+#sim-dock.open { left: 8px; right: 8px; bottom: 8px; align-items: stretch; }
+#sim-dock.open #sim-panel { position: relative; left: auto; right: auto; bottom: auto; width: 100%; max-height: 230px; }

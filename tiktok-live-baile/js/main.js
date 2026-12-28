@@ -18,7 +18,8 @@ import { OutputPass } from '../lib/addons/postprocessing/OutputPass.js';
 const params = new URLSearchParams(location.search);
 const SIM_ENABLED = params.get('sim') !== '0';
 const WS_URL = params.get('ws') || (!SIM_ENABLED ? 'ws://localhost:8765' : '');
-const LITE_MODE = params.get('lite') === '1';
+// Modo ligero por defecto (720p, 30 fps, sin bloom/sombras). Modo completo solo con ?lite=0 o ?full=1
+const LITE_MODE = !(params.get('lite') === '0' || params.get('full') === '1');
 const THEME = getTheme(window.__THEME || params.get('theme') || 'default');
 const GIFTS_URL = new URL('../gifts.json', import.meta.url).href;
 
@@ -302,6 +303,7 @@ let eventShake = 0;
 let fovKick = 0;
 let tornadoWas = false;
 const widePos = new THREE.Vector3(), wideLook = new THREE.Vector3(), camLook = new THREE.Vector3();
+const camGoalPos = new THREE.Vector3(), camGoalLook = new THREE.Vector3();
 
 // ---- Ambientes de luz por ronda ----
 const MOODS = THEME.moods;
@@ -311,52 +313,189 @@ function setMood(idx, announce = false) {
   if (announce) showEventBanner(`🎨 Ambiente: ${MOODS[moodIdx].name}`, '#7ff5ff', 2.8);
 }
 
-// ---- Cámara directora automática (6 planos) ----
-const DIRECTOR_SHOTS = ['general', 'orbita', 'contrapicado', 'escenario', 'lider', 'entrada'];
+// ---- Cámara directora profesional: ciclo pausado de planos con movimientos lentos tipo grúa ----
+// general elevado -> personaje destacado (top donante) -> otro personaje -> portero y entrada -> contrapicado suave -> general
+const DIRECTOR_SHOTS = ['general', 'destacado', 'otro', 'entrada', 'contrapicado'];
 let directorShot = 0;
 let directorTimer = 0;
-const DIRECTOR_INTERVAL = 8.0;
+const DIRECTOR_INTERVAL = 9.5;
 let miniEventTimer = 18.0; // primer mini-evento pronto para que nunca aburra
-const camPosCur = new THREE.Vector3(-6.2, 13.2, 18.0);
-const camLookCur = new THREE.Vector3(-3.2, 0.6, 1.4);
+const camPosCur = new THREE.Vector3(0, 21.5, 31.0);
+const camLookCur = new THREE.Vector3(0, 1.2, -1.0);
 let camPrimed = false;
+
+// Personaje fijado por plano (se elige al entrar en el plano y se mantiene mientras dura)
+const shotSubject = { destacado: null, otro: null };
+let lastShotKey = '';
+
+function onFloor(d) {
+  return d && dancers.dancers.includes(d) && d.state !== 'sucked' && d.state !== 'enter' && d.root.position.z < 9.5 && Math.hypot(d.root.position.x, d.root.position.z) < 11.2;
+}
+
+function pickShotSubjects() {
+  const pool = dancers.dancers.filter(d => d.state === 'dance' && onFloor(d));
+  const pred = predictedSurvivor();
+  let star = (pred && dancers.byUser.get(pred.user.toLowerCase())) || null;
+  if (!onFloor(star) || (star && star.state === 'enter')) {
+    star = pool.find(d => d.isChampion) || pool.slice().sort((a, b) => (losPenalty(a, a.root.position.x, a.root.position.z + 6.4) - losPenalty(b, b.root.position.x, b.root.position.z + 6.4)) || (Math.abs(a.root.position.z) - Math.abs(b.root.position.z)))[0] || null;
+  }
+  shotSubject.destacado = star;
+  const others = pool.filter(d => d !== star);
+  // Otro personaje: uno de la mitad delantera, distinto del destacado
+  // Preferir personajes de la zona central/trasera: delante de ellos hay sitio libre de postes para la cámara
+  const clearScore = (d) => { const p = d.root.position; return losPenalty(d, p.x - p.x * 0.18, p.z + 6.4); };
+  const score = (d) => clearScore(d) * 2 + Math.abs(d.root.position.z - 0.5) * 0.3 + Math.abs(d.root.position.x) * 0.2;
+  others.sort((a, b) => score(a) - score(b));
+  shotSubject.otro = others.length ? others[0] : star;
+}
+
+// Plano medio frontal de cuerpo entero: cámara siempre delante del personaje (lado +Z, hacia donde mira),
+// elevada lo justo para mirar por encima de otros bailarines, con margen arriba para saltos y su nombre.
+// Plano medio frontal de cuerpo entero: cámara delante del personaje (lado +Z), algo elevada,
+// eligiendo distancia y ángulo para que ningún otro bailarín quede delante tapándolo.
+const _ray = new THREE.Raycaster();
+const _rayFrom = new THREE.Vector3();
+const _rayDir = new THREE.Vector3();
+const shotCamLock = { destacado: null, otro: null };
+window.__LOSLOG = [];
+
+function isUnder(obj, root) {
+  let o = obj;
+  while (o) { if (o === root) return true; o = o.parent; }
+  return false;
+}
+
+// Penaliza si algo sólido (otro bailarín, poste, altavoz, pared) corta la vista entre la cámara y el personaje.
+function losPenalty(d, cx, cz, cy = 3.0) {
+  const p = d.root.position;
+  const tx = p.x, ty = p.y + 1.25 * Math.max(1, d.curScale || 1), tz = p.z;
+  let pen = 0;
+  // otros bailarines cerca de la línea de visión o pegados a la cámara
+  const vx = cx - p.x, vz = cz - p.z;
+  const len = Math.hypot(vx, vz) || 1;
+  const dx = vx / len, dz = vz / len;
+  for (const o of dancers.dancers) {
+    if (o === d || o.state === 'sucked') continue;
+    const ox = o.root.position.x - p.x, oz = o.root.position.z - p.z;
+    const along = ox * dx + oz * dz;
+    const lat = Math.abs(ox * dz - oz * dx);
+    const osc = Math.max(1, o.curScale || 1);
+    const dc = Math.hypot(o.root.position.x - cx, o.root.position.z - cz);
+    if (dc < 2.6 * osc) pen += 8;
+    if (along > 0.4 && along < len + 1.2 && lat < 1.35 * osc) pen += 5;
+    else if (along > 0.4 && along < len + 0.6 && lat < 2.1 * osc) pen += 1.5;
+  }
+  // rayos hacia pecho y cabeza
+  for (const hy of [ty, ty + 0.7]) {
+    _rayFrom.set(cx, cy, cz);
+    _rayDir.set(tx - cx, hy - cy, tz - cz);
+    const dist = _rayDir.length();
+    _rayDir.normalize();
+    _ray.set(_rayFrom, _rayDir);
+    _ray.far = dist - 0.55;
+    _ray.near = 0.15;
+    let hits = [];
+      _ray.camera = camera;
+      try { hits = _ray.intersectObject(scene, true); } catch (e) { hits = []; }
+    for (const h of hits) {
+      if (!h.object.visible) continue;
+      if (h.object.material && h.object.material.transparent && h.object.material.opacity < 0.35) continue;
+      if (isUnder(h.object, d.root)) continue;
+      // ignorar suelo: impactos muy bajos
+      if (h.point.y < 0.25) continue;
+      pen += 6;
+      break;
+    }
+  }
+  return pen;
+}
+
+function frontDir(p) {
+  // Los personajes miran hacia el público (0, 14): esa es su "delante"
+  let bx = -p.x, bz = 14 - p.z;
+  const bl = Math.hypot(bx, bz) || 1;
+  return [bx / bl, bz / bl];
+}
+
+function chooseCharacterCam(d) {
+  const p = d.root.position;
+  const sc = Math.max(1, d.curScale || 1);
+  const [bx, bz] = frontDir(p);
+  let best = null;
+  for (const dd0 of [8.6, 7.8, 9.4]) {
+    const dd = dd0 + (sc - 1) * 2.4;
+    for (const deg of [0, -14, 14, -28, 28, -42, 42]) {
+      const a = deg * Math.PI / 180;
+      const dx = bx * Math.cos(a) + bz * Math.sin(a);
+      const dz = -bx * Math.sin(a) + bz * Math.cos(a);
+      const cx = p.x + dx * dd, cz = p.z + dz * dd;
+      const cy = 2.9 + sc * 0.7;
+      let score = Math.abs(deg) * 0.03 + Math.abs(dd0 - 8.6) * 0.2;
+      if (cz > 10.0 && cx < 1.5) score += 4;   // postes y arco de la entrada
+      if (Math.hypot(cx, cz) > 17.5) score += 3; // fuera de la sala
+      score += losPenalty(d, cx, cz, cy);
+      if (window.__LOSLOG) window.__LOSLOG.push([d.user, dd0, deg, +score.toFixed(2), +cx.toFixed(1), +cz.toFixed(1)]);
+      if (!best || score < best.score) best = { score, dx, dz, dd };
+    }
+  }
+  return best;
+}
+
+// Plano medio frontal de cuerpo entero, desde delante del personaje, con margen para saltos y su nombre.
+// El ángulo se elige una vez al empezar el plano y se mantiene (sin saltos de ángulo a mitad de plano).
+function frameCharacterFront(d, t, outPos, outLook, dist = 7.6, key = null) {
+  const p = d.root.position;
+  const sc = Math.max(1, d.curScale || 1);
+  let best = key ? shotCamLock[key] : null;
+  if (!best || best.d !== d) {
+    best = chooseCharacterCam(d);
+    best.d = d;
+    if (key) shotCamLock[key] = best;
+  }
+  const drift = Math.sin(t * 0.16) * 0.25;
+  outPos.set(
+    p.x + best.dx * best.dd + best.dz * drift,
+    4.15 + sc * 0.55 + Math.sin(t * 0.21) * 0.06,
+    p.z + best.dz * best.dd - best.dx * drift
+  );
+  // mirar un poco por encima para dejar al personaje centrado bajo el HUD superior y con aire para el salto
+  outLook.set(p.x, p.y + 1.55 * sc, p.z);
+}
 
 function computeDirectorTarget(shotIdx, t, outPos, outLook) {
   const shot = DIRECTOR_SHOTS[shotIdx % DIRECTOR_SHOTS.length];
-  if (shot === 'orbita') {
-    const a = t * 0.24;
-    outPos.set(Math.sin(a) * 19.5, 11.4 + Math.sin(t * 0.4) * 0.6, Math.cos(a) * 17.5 + 2.0);
-    outLook.set(0, 1.4, -0.8);
-  } else if (shot === 'contrapicado') {
-    outPos.set(11.5 + Math.sin(t * 0.35) * 1.4, 4.6, 13.4 + Math.cos(t * 0.3) * 0.8);
-    outLook.set(-1.0, 2.2, -4.2);
-  } else if (shot === 'escenario') {
-    outPos.set(-11.2 + Math.sin(t * 0.28) * 1.2, 9.6, 11.6);
-    outLook.set(0.4, 2.8, -8.2);
-  } else if (shot === 'lider') {
-    const pred = predictedSurvivor();
-    const targetD = (pred && dancers.byUser.get(pred.user.toLowerCase())) || dancers.dancers.find(d => d.state === 'dance');
-    if (targetD && targetD.state !== 'sucked') {
-      const p = targetD.root.position;
-      const sc = Math.max(1, targetD.curScale || 1);
-      outPos.set(p.x + Math.sin(t * 0.6) * 4.5, 4.6 + sc * 0.9, p.z + 7.2 + sc * 1.4);
-      outLook.set(p.x, 1.2 * sc, p.z);
-    } else {
-      outPos.set(-6.2, 13.2, 18.0);
-      outLook.set(-3.2, 0.6, 1.4);
-    }
-  } else if (shot === 'entrada') {
-    outPos.set(-13.4 + Math.sin(t * 0.3) * 0.7, 8.2, 17.4);
-    outLook.set(-4.2, 1.6, 7.6);
-  } else {
-    // general
-    outPos.set(
-      -6.2 + Math.sin(t * 0.22) * 0.7,
-      13.2 + Math.sin(t * 0.35) * 0.25,
-      18.0 + Math.cos(t * 0.18) * 0.3
-    );
-    outLook.set(-3.2, 0.6, 1.4);
+  if (shot !== lastShotKey) {
+    lastShotKey = shot;
+    if (shot === 'destacado' || shot === 'otro') { pickShotSubjects(); shotCamLock[shot] = null; }
   }
+  if (shot === 'destacado' || shot === 'otro') {
+    let d = shotSubject[shot];
+    if (!d || !dancers.dancers.includes(d) || d.state === 'sucked') {
+      pickShotSubjects();
+      d = shotSubject[shot];
+    }
+    if (d) { frameCharacterFront(d, t, outPos, outLook, shot === 'otro' ? 8.2 : 7.6, shot); return; }
+  }
+  if (shot === 'entrada') {
+    // Plano limpio del portero y la entrada, desde fuera y de frente, con aire sobre la cresta
+    outPos.set(-13.5 + Math.sin(t * 0.14) * 0.25, 5.0 + Math.sin(t * 0.18) * 0.06, 17.0 + Math.cos(t * 0.12) * 0.2);
+    outLook.set(-6.0, 1.9, 11.3);
+    return;
+  }
+  if (shot === 'contrapicado') {
+    // Contrapicado suave desde delante: pista completa y escenario al fondo
+    // Desde la derecha, por encima de la valla: evita el poste negro del primer plano
+    outPos.set(9.6 + Math.sin(t * 0.15) * 0.45, 5.1 + Math.sin(t * 0.18) * 0.06, 21.0 + Math.cos(t * 0.12) * 0.25);
+    outLook.set(-0.5, 3.0, -8.0);
+    return;
+  }
+  // general elevado frontal: pista entera, escenario con altavoces, portero y bailarines
+  outPos.set(
+    Math.sin(t * 0.11) * 0.9,
+    21.5 + Math.sin(t * 0.17) * 0.3,
+    31.0 + Math.cos(t * 0.09) * 0.4
+  );
+  outLook.set(0, 1.2, -1.0);
 }
 
 camera.position.set(0, 16.5, 22.8);
@@ -676,14 +815,23 @@ const adapter = new LiveAdapter({
 if (!SIM_ENABLED) {
   simDock.style.display = 'none';
 } else {
-  simToggleBtn.addEventListener('click', () => simPanel.classList.toggle('open'));
+  // Simulador: oculto por defecto; cajón compacto abajo que se cierra solo tras cada acción
+  const setSimOpen = (open) => {
+    simPanel.classList.toggle('open', open);
+    simDock.classList.toggle('open', open);
+    simToggleBtn.style.display = open ? 'none' : '';
+  };
+  setSimOpen(false);
+  simToggleBtn.addEventListener('click', () => setSimOpen(!simPanel.classList.contains('open')));
+  const simCloseBtn = document.getElementById('sim-close');
+  if (simCloseBtn) simCloseBtn.addEventListener('click', () => setSimOpen(false));
   simAutoBtn.addEventListener('click', () => adapter.setSimAuto(!adapter.simAuto));
   for (const act of cfg.actions) {
     const b = document.createElement('button');
     b.className = 'sim-btn';
     b.style.borderColor = act.accent;
     b.textContent = `${act.emoji} ${act.giftName} (${act.coins})`;
-    b.addEventListener('click', () => adapter.triggerAction(act.id));
+    b.addEventListener('click', () => { adapter.triggerAction(act.id); setSimOpen(false); });
     simActionsWrap.appendChild(b);
   }
   const extraBtns = [
@@ -700,7 +848,7 @@ if (!SIM_ENABLED) {
     const b = document.createElement('button');
     b.className = 'sim-btn secondary';
     b.textContent = eb.label;
-    b.addEventListener('click', eb.fn);
+    b.addEventListener('click', () => { eb.fn(); setSimOpen(false); });
     simActionsWrap.appendChild(b);
   }
 }
@@ -727,7 +875,9 @@ window.__BAILE__ = {
   setMood(i) { setMood(i, true); },
   triggerMiniEvent(type) { return dancers.startMiniEvent(type); },
   triggerTapTapParty() { addTapTap(TAPTAP_GOAL); },
-  toggleSimPanel(open) { simPanel.classList.toggle('open', open); },
+  toggleSimPanel(open) { simPanel.classList.toggle('open', open); simDock.classList.toggle('open', open); simToggleBtn.style.display = open ? 'none' : ''; },
+  dbg() { return { look: camLook.toArray().map(v=>+v.toFixed(2)), goal: camGoalPos.toArray().map(v=>+v.toFixed(2)), goalLook: camGoalLook.toArray().map(v=>+v.toFixed(2)), shot: directorShot, timer: directorTimer, roundLeft, subj: Object.fromEntries(Object.entries(shotSubject).map(([k,v])=>[k, v && [v.user||v.name, +v.root.position.x.toFixed(1), +v.root.position.z.toFixed(1)]])) }; },
+  proj(x,y,z) { const v = new THREE.Vector3(x,y,z).project(camera); return [+v.x.toFixed(2), +v.y.toFixed(2)]; },
   theme: THEME.id,
   get quality() { return { lite: LITE_MODE, level: qualityLevel, fpsCap, useBloom, avgFrameMs: Number(avgFrameMs.toFixed(1)), theme: THEME.id }; },
   step(sec) {
@@ -736,10 +886,61 @@ window.__BAILE__ = {
       elapsed += 0.04;
       arena.update(elapsed);
       dancers.update(0.04, elapsed);
+      updateDirectorCamera(0.04);
     }
     if (useBloom) composer.render(); else renderer.render(scene, camera);
   }
 };
+
+function updateDirectorCamera(dt) {
+  // Cámara directora: cambia de plano cada ~8 s cuando no hay tornado ni cine activo
+  const cine = dancers.getCine();
+  if (!dancers.tornadoState.active && !cine) {
+    directorTimer += dt;
+    if (directorTimer >= DIRECTOR_INTERVAL) {
+      directorTimer = 0;
+      directorShot = (directorShot + 1) % DIRECTOR_SHOTS.length;
+    }
+  }
+  const activeShot = dancers.tornadoState.active ? 0 : (roundLeft <= 12 && !cine ? 1 : directorShot);
+  computeDirectorTarget(activeShot, elapsed, widePos, wideLook);
+
+  // Objetivo final: plano de cine (entrada / regalo / mini-evento) si está activo, si no el plano del director
+  if (cine && cine.blend > 0.001) {
+    const b = cine.blend * cine.blend * (3 - 2 * cine.blend);
+    camGoalPos.lerpVectors(widePos, cine.pos, b);
+    camGoalLook.lerpVectors(wideLook, cine.look, b);
+  } else {
+    camGoalPos.copy(widePos);
+    camGoalLook.copy(wideLook);
+  }
+  if (!camPrimed) {
+    camPosCur.copy(camGoalPos);
+    camLookCur.copy(camGoalLook);
+    camPrimed = true;
+  } else {
+    // Amortiguación exponencial independiente del framerate: movimiento suave, sin cortes ni nervios
+    const kCam = 1 - Math.exp(-dt * 1.35);
+    const kLook = 1 - Math.exp(-dt * 1.7);
+    camPosCur.lerp(camGoalPos, kCam);
+    camLookCur.lerp(camGoalLook, kLook);
+  }
+  camera.position.copy(camPosCur);
+  camLook.copy(camLookCur);
+
+  // Temblor muy leve solo durante el tornado (nada de vibración nerviosa en los planos normales)
+  const shake = dancers.tornadoState.active ? 0.12 : 0;
+  if (shake > 0.001) {
+    camera.position.x += Math.sin(elapsed * 31.0) * shake;
+    camera.position.y += Math.sin(elapsed * 27.0) * shake * 0.6;
+  }
+
+  if (window.__CAMDBG) {
+    camera.position.set(...window.__CAMDBG.pos);
+    camLook.set(...window.__CAMDBG.look);
+  }
+  camera.lookAt(camLook);
+}
 
 // ---- Bucle principal (60 FPS normal / 30 FPS en ?lite=1 o auto-calidad) ----
 let lastT = performance.now();
@@ -816,40 +1017,7 @@ function tick(now) {
     }
   }
 
-  // Cámara directora: cambia de plano cada ~8 s cuando no hay tornado ni cine activo
-  const cine = dancers.getCine();
-  if (!dancers.tornadoState.active && !cine) {
-    directorTimer += dt;
-    if (directorTimer >= DIRECTOR_INTERVAL) {
-      directorTimer = 0;
-      directorShot = (directorShot + 1) % DIRECTOR_SHOTS.length;
-    }
-  }
-  const activeShot = dancers.tornadoState.active ? 0 : (roundLeft <= 12 && !cine ? 4 : directorShot);
-  computeDirectorTarget(activeShot, elapsed, widePos, wideLook);
-  if (!camPrimed) {
-    camPosCur.copy(widePos);
-    camLookCur.copy(wideLook);
-    camPrimed = true;
-  } else {
-    const kCam = 1 - Math.exp(-dt * 2.6);
-    camPosCur.lerp(widePos, kCam);
-    camLookCur.lerp(wideLook, kCam);
-  }
-
-  const shake = (dancers.tornadoState.active ? 0.28 : 0) + eventShake;
-  if (cine && cine.blend > 0.001) {
-    const b = cine.blend * cine.blend * (3 - 2 * cine.blend);
-    camera.position.lerpVectors(camPosCur, cine.pos, b);
-    camLook.lerpVectors(camLookCur, cine.look, b);
-  } else {
-    camera.position.copy(camPosCur);
-    camLook.copy(camLookCur);
-  }
-  if (shake > 0.001) {
-    camera.position.x += (Math.random() - 0.5) * shake;
-    camera.position.y += (Math.random() - 0.5) * shake;
-  }
+  updateDirectorCamera(dt);
 
   // Transición suave de colores según el ambiente de la ronda
   const md = MOODS[moodIdx];
@@ -860,11 +1028,6 @@ function tick(now) {
   rimPink.color.lerp(md.rimB, km);
   centerGlow.color.lerp(md.center, km);
   if (scene.fog && scene.fog.color) scene.fog.color.lerp(md.fog, km);
-  if (window.__CAMDBG) {
-    camera.position.set(...window.__CAMDBG.pos);
-    camLook.set(...window.__CAMDBG.look);
-  }
-  camera.lookAt(camLook);
 
   const beat = Math.pow(Math.max(0, Math.sin(elapsed * 2.1 * Math.PI)), 4);
   rimCyan.intensity = 24 + beat * 16;

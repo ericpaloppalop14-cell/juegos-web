@@ -561,7 +561,7 @@ export class DancerManager {
     this.giftCine = {
       dancer: item.dancer,
       t: 0,
-      dur: 2.25,
+      dur: 5.2,
       blend: 0,
       pos: new THREE.Vector3(),
       look: new THREE.Vector3(),
@@ -584,16 +584,84 @@ export class DancerManager {
       g.ending = true;
     }
     const target = g.ending ? 0 : 1;
-    g.blend += (target - g.blend) * Math.min(1, dt * (g.ending ? 3.2 : 4.2));
+    g.blend += (target - g.blend) * Math.min(1, dt * (g.ending ? 1.6 : 2.0));
     if (g.ending && g.blend < 0.02) { this.giftCine = null; return; }
     const p = g.dancer.root.position;
     const sc = Math.max(1, g.dancer.curScale || 1);
-    const dirX = p.x * 0.25;
-    const dist = 4.6 + sc * 1.6;
-    g.pos.set(p.x + dirX * 0.35 + Math.sin(g.t * 1.4) * 1.1, 3.0 + sc * 0.8, p.z + dist);
-    g.look.set(p.x, p.y + 1.05 * sc, p.z);
+    // Plano medio frontal de cuerpo entero desde delante (hacia donde mira, el público en z=14),
+    // eligiendo una sola vez el ángulo sin otros bailarines ni postes delante, y siguiéndolo suave.
+    if (!g.cam || g.camFor !== g.dancer || (g.t - (g.camT || 0) > 1.2 && g.cam.score > 3)) {
+      g.cam = this._chooseFrontCam(g.dancer);
+      g.camFor = g.dancer;
+      g.camT = g.t;
+    }
+    const dd = g.cam.dd;
+    const drift = Math.sin(g.t * 0.3) * 0.22;
+    g.pos.set(
+      p.x + g.cam.dx * dd + g.cam.dz * drift,
+      4.15 + sc * 0.6,
+      p.z + g.cam.dz * dd - g.cam.dx * drift
+    );
+    g.look.set(p.x, p.y + 1.5 * sc, p.z);
   }
 
+  _chooseFrontCam(d) {
+    const p = d.root.position;
+    const sc = Math.max(1, d.curScale || 1);
+    let bx = -p.x, bz = 14 - p.z;
+    const bl = Math.hypot(bx, bz) || 1; bx /= bl; bz /= bl;
+    const scene = this.arena.scene || (this.arena.root && this.arena.root.parent);
+    let best = null;
+    for (const dd0 of [8.6, 7.8, 9.4]) {
+      const dd = dd0 + (sc - 1) * 2.4;
+      for (const deg of [0, -14, 14, -28, 28, -42, 42]) {
+        const a = deg * Math.PI / 180;
+        const dx = bx * Math.cos(a) + bz * Math.sin(a);
+        const dz = -bx * Math.sin(a) + bz * Math.cos(a);
+        const cx = p.x + dx * dd, cz = p.z + dz * dd;
+        const cy = 2.9 + sc * 0.8;
+        let score = Math.abs(deg) * 0.03 + Math.abs(dd0 - 8.6) * 0.2;
+        if (cz > 10.0 && cx < 1.5) score += 4;
+        if (Math.hypot(cx, cz) > 17.5) score += 3;
+        for (const o of this.dancers) {
+          if (o === d || o.state === 'sucked') continue;
+          const vx = cx - p.x, vz = cz - p.z;
+          const len = Math.hypot(vx, vz) || 1;
+          const ux = vx / len, uz = vz / len;
+          const ox = o.root.position.x - p.x, oz = o.root.position.z - p.z;
+          const along = ox * ux + oz * uz;
+          const lat = Math.abs(ox * uz - oz * ux);
+          const osc = Math.max(1, o.curScale || 1);
+          if (Math.hypot(o.root.position.x - cx, o.root.position.z - cz) < 2.6 * osc) score += 8;
+          if (along > 0.4 && along < len + 1.2 && lat < 1.35 * osc) score += 5;
+          else if (along > 0.4 && along < len + 0.6 && lat < 2.1 * osc) score += 1.5;
+        }
+        if (scene) {
+          const rc = DancerManager._rc || (DancerManager._rc = new THREE.Raycaster());
+          const from = new THREE.Vector3(cx, cy, cz);
+          for (const hy of [p.y + 1.25 * sc, p.y + 1.95 * sc]) {
+            const dir = new THREE.Vector3(p.x - cx, hy - cy, p.z - cz);
+            const dist = dir.length();
+            rc.set(from, dir.normalize());
+            rc.near = 0.15; rc.far = dist - 0.55;
+            let hits = [];
+              rc.camera = this.camera;
+              try { hits = rc.intersectObject(scene, true); } catch (e) { hits = []; }
+            for (const h of hits) {
+              if (!h.object.visible || h.point.y < 0.25) continue;
+              let o = h.object, mine = false;
+              while (o) { if (o === d.root) { mine = true; break; } o = o.parent; }
+              if (mine) continue;
+              score += 6;
+              break;
+            }
+          }
+        }
+        if (!best || score < best.score) best = { score, dx, dz, dd };
+      }
+    }
+    return best;
+  }
   triggerTapTapParty() {
     if (this.tornadoState.active) return;
     const pts = [[0, 0], [-4.5, -3], [4.5, -3], [-4.5, 3.5], [4.5, 3.5]];
@@ -704,15 +772,15 @@ export class DancerManager {
     mc.t += dt;
     if (this.tornadoState.active || this.cine || this.giftCine || mc.t >= mc.dur) mc.ending = true;
     const tgt = mc.ending ? 0 : 1;
-    mc.blend += (tgt - mc.blend) * Math.min(1, dt * (mc.ending ? 2.5 : 3.0));
+    mc.blend += (tgt - mc.blend) * Math.min(1, dt * (mc.ending ? 1.5 : 1.8));
     if (mc.ending && mc.blend < 0.02) { this.miniCine = null; return; }
     if (mc.type === 'spotlight' && mc.targets[0] && this.dancers.includes(mc.targets[0])) {
       const p = mc.targets[0].root.position;
-      mc.pos.set(p.x + Math.sin(mc.t * 1.1) * 3.8, 4.4, p.z + 6.4);
-      mc.look.set(p.x, 1.3, p.z);
+      mc.pos.set(p.x - p.x * 0.12 + Math.sin(mc.t * 0.3) * 0.3, 3.6, p.z + 7.8);
+      mc.look.set(p.x, 1.4, p.z);
     } else {
-      mc.pos.set(Math.sin(mc.t * 0.9) * 5.2, 4.8, 7.6);
-      mc.look.set(0, 1.2, 0);
+      mc.pos.set(Math.sin(mc.t * 0.25) * 1.2, 6.2, 19.5);
+      mc.look.set(0, 1.4, -1.0);
     }
   }
 
@@ -735,7 +803,7 @@ export class DancerManager {
     if (!stillEntering) c.hold += dt;
     if (c.hold > 0.7) c.ending = true;
     const target = c.ending ? 0 : 1;
-    c.blend += (target - c.blend) * Math.min(1, dt * (c.ending ? 2.2 : 3.0));
+    c.blend += (target - c.blend) * Math.min(1, dt * (c.ending ? 1.5 : 1.8));
     if (c.ending && c.blend < 0.02) { this.cine = null; return; }
 
     // encuadre: centro de los protagonistas, cámara delante (lado de la cámara) y algo elevada
@@ -755,8 +823,8 @@ export class DancerManager {
     look.copy(gp);
     if (this.arena.detail.bouncer) look.lerp(this.arena.detail.bouncer.group.position, 0.45);
     look.y = 1.7;
-    c.pos.set(-14.2, 6.4, 13.6);
-    look.set(-6.2, 1.5, 11.2);
+    c.pos.set(-11.6, 5.3, 20.6);
+    look.set(-6.0, 1.75, 11.6);
   }
 
   // ---- ACCIONES DE REGALOS ----

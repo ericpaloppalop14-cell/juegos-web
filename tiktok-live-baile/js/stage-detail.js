@@ -1455,7 +1455,9 @@ export function buildStageDetail(scene, root, anims, opts = {}) {
       }
     }
     singBeam.visible = singOn;
-    micHead.scale.setScalar(singOn ? 1.15 + beat * 0.25 : 1);
+    // El micro nace con escala (0.09, 0.12, 0.09): el pulso debe multiplicar esa escala, no sustituirla (si no, se vuelve una bola gigante que tapa al cantante).
+    const micPulse = singOn ? 1.15 + beat * 0.25 : 1;
+    micHead.scale.set(0.09 * micPulse, 0.12 * micPulse, 0.09 * micPulse);
   });
 
   return {
