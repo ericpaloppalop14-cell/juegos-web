@@ -2,6 +2,7 @@
 // Todo estático se agrupa por material con merge estático para mantener pocos draw calls (24h / PC medio).
 import * as THREE from 'three';
 import { loadPacks, getPack, charMat } from '../reused/tornado/charpack.js';
+import { dressBouncer } from './bouncer-details.js';
 const ASSET_BASE = new URL('../', import.meta.url).href;
 
 // ---------- utilidades ----------
@@ -1234,7 +1235,7 @@ export function buildStageDetail(scene, root, anims, opts = {}) {
   // Se monta sobre los mismos grupos de animación; si no carga, queda el portero procedural.
   (async () => {
     try {
-      await loadPacks(['portero'], ASSET_BASE, '1');
+      await loadPacks(['portero'], ASSET_BASE, '2');
       const pk = getPack('portero');
       if (!pk) return;
       const P = pk.parts;
@@ -1271,6 +1272,7 @@ export function buildStageDetail(scene, root, anims, opts = {}) {
         tieM2.rotation.z = tieBlade.rotation.z;
         coilM.rotation.z = coil.rotation.z;
       };
+      dressBouncer({ torso, armL, armR, handL, handR, mohawk }, !!opts.lite);
       bouncer.userData.sdf = true;
       void tieM2; void coilM; void legLm; void legRm;
     } catch (e) {

@@ -2,6 +2,7 @@
 // Compartido por las versiones temáticas (Verbena / Feria y Estadio Pegotón) para mantener 100% idéntica la mecánica.
 import * as THREE from 'three';
 import { loadPacks, getPack, charMat } from '../reused/tornado/charpack.js';
+import { dressBouncer } from './bouncer-details.js';
 
 const ASSET_BASE = new URL('../', import.meta.url).href;
 
@@ -182,7 +183,7 @@ export function buildEntranceAndBouncer(scene, root, anims, opts = {}) {
 
   (async () => {
     try {
-      await loadPacks(['portero'], ASSET_BASE, '1');
+      await loadPacks(['portero'], ASSET_BASE, '2');
       const pk = getPack('portero');
       if (!pk) return;
       const P = pk.parts;
@@ -213,6 +214,7 @@ export function buildEntranceAndBouncer(scene, root, anims, opts = {}) {
         tieM2.rotation.z = tieBlade.rotation.z;
         coilM.rotation.z = coil.rotation.z;
       };
+      dressBouncer({ torso, armL, armR, handL, handR, mohawk }, lite);
       bouncer.userData.sdf = true;
     } catch (e) {
       console.warn('portero sdf', e);
